@@ -739,3 +739,24 @@
   font-size: 21rpx;
   opacity: 0.55;
 }
+
+/* 袋内加料快捷按钮 */
+.bag-mix-btn {
+  position: absolute;
+  top: 20rpx;
+  left: 32rpx;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.16);
+  z-index: 15;
+}
+
+.section-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}

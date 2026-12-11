@@ -32,6 +32,9 @@ class SquishyEngine {
     this.tiles = [];
     this.shards = [];
     this.bagShards = [];
+    this.bagItems = [];
+    this.bagLiquid = null;
+    this.bagSand = [];
     this.ripples = [];
     this.popTexts = [];
     this.sprinkles = [];
@@ -93,8 +96,102 @@ class SquishyEngine {
 
   setBagEnabled(enabled) {
     this.bagEnabled = !!enabled;
-    if (!this.bagEnabled) {
-      this.bagShards = [];
+    if (this.bagEnabled) {
+      if (this.bagItems.length === 0 && this.squishy) {
+        for (let i = 0; i < 3; i++) {
+          this.addBagSquishy(this.squishy);
+        }
+      }
+      this._emitProgress();
+    } else {
+      this._emitProgress();
+    }
+  }
+
+  addBagSquishy(squishy) {
+    if (!squishy || this.bagItems.length >= 9) return this.bagItems.length;
+    const R = this.baseRadius;
+    const itemR = R * 0.36;
+    const col = this.bagItems.length % 3;
+    const row = Math.floor(this.bagItems.length / 3);
+    const x = this.cx + (col - 1) * itemR * 1.45 + (Math.random() - 0.5) * 14;
+    const y = this.cy - R * 0.35 + row * itemR * 1.45 + (Math.random() - 0.5) * 14;
+    const cracks = [];
+    for (let c = 0; c < 4; c++) {
+      const a = (c / 4) * Math.PI * 2 + Math.random() * 0.5;
+      cracks.push({ a, len: itemR * (0.55 + Math.random() * 0.3) });
+    }
+    this.bagItems.push({
+      id: Date.now() + Math.random(),
+      squishy,
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 80,
+      vy: -40 - Math.random() * 40,
+      r: itemR,
+      hp: this.thicknessHp + 1,
+      maxHp: this.thicknessHp + 1,
+      broken: false,
+      hitFlash: 0,
+      sx: 1,
+      sy: 1,
+      cracks
+    });
+    this._emitProgress();
+    return this.bagItems.length;
+  }
+
+  clearBagSquishies() {
+    this.bagItems = [];
+    this.bagShards = [];
+    if (this.squishy) {
+      this.addBagSquishy(this.squishy);
+    }
+    this._emitProgress();
+  }
+
+  pourBagLiquid(color) {
+    if (!color) {
+      this.bagLiquid = null;
+      return;
+    }
+    const R = this.baseRadius;
+    const prevLevel = this.bagLiquid ? this.bagLiquid.level : 0.32;
+    const bubbles = this.bagLiquid ? this.bagLiquid.bubbles : [];
+    for (let i = 0; i < 10; i++) {
+      bubbles.push({
+        x: this.cx + (Math.random() - 0.5) * R * 1.6,
+        y: this.cy + (Math.random() - 0.3) * R * 1.4,
+        r: 2.5 + Math.random() * 5.5,
+        vx: (Math.random() - 0.5) * 20,
+        vy: -12 - Math.random() * 18
+      });
+    }
+    this.bagLiquid = {
+      color,
+      level: Math.min(0.92, prevLevel + 0.25),
+      bubbles: bubbles.slice(-28)
+    };
+  }
+
+  pourBagSand(color) {
+    if (!color) {
+      this.bagSand = [];
+      return;
+    }
+    const R = this.baseRadius;
+    for (let i = 0; i < 45; i++) {
+      this.bagSand.push({
+        x: this.cx + (Math.random() - 0.5) * R * 1.4,
+        y: this.cy - R * 0.75 + Math.random() * R * 0.4,
+        vx: (Math.random() - 0.5) * 90,
+        vy: 30 + Math.random() * 90,
+        r: 1.8 + Math.random() * 2.4,
+        color
+      });
+    }
+    if (this.bagSand.length > 260) {
+      this.bagSand.splice(0, this.bagSand.length - 260);
     }
   }
 
@@ -109,6 +206,14 @@ class SquishyEngine {
     if (!this.squishy) return;
     this.allBrokenTriggered = false;
     this.bagShards = [];
+    if (this.bagEnabled && this.bagItems.length > 0) {
+      this.bagItems.forEach((item) => {
+        item.hp = this.thicknessHp + 1;
+        item.maxHp = this.thicknessHp + 1;
+        item.broken = false;
+        item.hitFlash = 0;
+      });
+    }
     this._buildShellTiles(this.squishy.shape, this.thicknessHp);
     this.recoatProgress = withAnimation ? 0 : 1;
     this.shineProgress = 0;
@@ -400,6 +505,11 @@ class SquishyEngine {
   _hitShellAt(x, y, hitRadius, isTap) {
     if (!this.squishy || this.recoatProgress < 0.85) return;
 
+    if (this.bagEnabled && this.bagItems.length > 0) {
+      this._hitBagItemsAt(x, y, hitRadius * 1.15);
+      return;
+    }
+
     const lx = (x - this.cx) / this.scaleX;
     const ly = (y - this.cy) / this.scaleY;
 
@@ -493,16 +603,85 @@ class SquishyEngine {
     }
   }
 
+  _hitBagItemsAt(x, y, hitRadius) {
+    let crackedAny = false;
+    let shatteredAny = false;
+    let hitSoundStyle = this.squishy.soundStyle;
+
+    for (let i = 0; i < this.bagItems.length; i++) {
+      const item = this.bagItems[i];
+      const d = Math.hypot(item.x - x, item.y - y);
+      if (d <= item.r + hitRadius * 0.55) {
+        item.sx = 1.18;
+        item.sy = 0.84;
+        if (!item.broken) {
+          item.hp -= 1;
+          item.hitFlash = 1;
+          hitSoundStyle = item.squishy.soundStyle;
+          if (item.hp <= 0) {
+            item.broken = true;
+            shatteredAny = true;
+            this._spawnShards(item.x, item.y, 7, item.squishy.shell.shardColors);
+          } else {
+            crackedAny = true;
+            this._spawnShards(x, y, 2, item.squishy.shell.shardColors);
+          }
+          break;
+        }
+      }
+    }
+
+    if (shatteredAny || crackedAny) {
+      const now = Date.now();
+      this.comboCount = now - this.lastComboTime <= 1150 ? this.comboCount + 1 : 1;
+      this.lastComboTime = now;
+      this.onCombo(this.comboCount);
+      this.shakePower = Math.min(5.0, Math.max(this.shakePower, (shatteredAny ? 3.0 : 1.6) + Math.min(2, this.comboCount * 0.25)));
+    }
+
+    if (shatteredAny) {
+      this.onShatter(hitSoundStyle, this.comboCount);
+      const label = this.comboCount >= 3 ? `x${this.comboCount} 连击!` : POP_WORDS[Math.floor(Math.random() * POP_WORDS.length)];
+      this._spawnPopText(x, y - 16, label, this.comboCount >= 3);
+      this._emitProgress();
+      const remain = this.bagItems.filter((it) => !it.broken).length;
+      if (remain === 0 && !this.allBrokenTriggered) {
+        this.allBrokenTriggered = true;
+        if (this.worryText) {
+          const crushed = this.worryText;
+          this.worryText = '';
+          this._spawnPopText(this.cx, this.cy - 20, '烦恼已捏碎!', true);
+          this.onWorryShattered(crushed);
+        } else {
+          this._spawnPopText(this.cx, this.cy - 20, '整袋捏碎!', true);
+        }
+        this.onAllBroken();
+      }
+    } else if (crackedAny) {
+      this.onCrack(hitSoundStyle, this.comboCount);
+      this._spawnPopText(x, y - 12, '咔嚓', false);
+      this._emitProgress();
+    } else {
+      this.onSquish();
+    }
+  }
+
   _emitProgress() {
+    if (this.bagEnabled && this.bagItems.length > 0) {
+      const total = this.bagItems.length;
+      const intact = this.bagItems.filter((it) => !it.broken).length;
+      this.onProgressChange(Math.round((intact / total) * 100), total - intact, total);
+      return;
+    }
     const total = this.tiles.length || 1;
     const intact = this.tiles.filter((t) => !t.broken).length;
     const percent = Math.round((intact / total) * 100);
     this.onProgressChange(percent, total - intact, total);
   }
 
-  _spawnShards(x, y, count) {
+  _spawnShards(x, y, count, customColors) {
     if (!this.squishy) return;
-    const colors = this.squishy.shell.shardColors;
+    const colors = customColors || this.squishy.shell.shardColors;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 75 + Math.random() * 190;
@@ -581,20 +760,24 @@ class SquishyEngine {
         p.vy += ((dy / dist) * 0.85 - (toCenterY / cLen) * 0.35) * strength * 14 * factor;
       }
     }
-    if (this.bagEnabled && this.bagShards.length > 0) {
-      const bagInf = this.baseRadius * 0.75;
-      for (let i = 0; i < this.bagShards.length; i++) {
-        const s = this.bagShards[i];
-        const dx = s.x - px;
-        const dy = s.y - py;
-        const dist = Math.hypot(dx, dy) || 1;
-        if (dist < bagInf) {
-          const f = (1 - dist / bagInf) * strength * 10;
-          s.vx += (dx / dist) * f;
-          s.vy += (dy / dist) * f;
-          s.vrot += (Math.random() - 0.5) * 6;
+    if (this.bagEnabled) {
+      const bagInf = this.baseRadius * 0.85;
+      const pushList = (list, mult) => {
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          const dx = s.x - px;
+          const dy = s.y - py;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < bagInf) {
+            const f = (1 - dist / bagInf) * strength * mult;
+            s.vx += (dx / dist) * f;
+            s.vy += (dy / dist) * f;
+          }
         }
-      }
+      };
+      pushList(this.bagShards, 10);
+      pushList(this.bagSand, 14);
+      pushList(this.bagItems, 12);
     }
   }
 
@@ -609,18 +792,22 @@ class SquishyEngine {
         p.vy += mvy * 7.5 * factor;
       }
     }
-    if (this.bagEnabled && this.bagShards.length > 0) {
-      const bagInf = this.baseRadius * 0.85;
-      for (let i = 0; i < this.bagShards.length; i++) {
-        const s = this.bagShards[i];
-        const dist = Math.hypot(s.x - px, s.y - py);
-        if (dist < bagInf) {
-          const factor = Math.pow(1 - dist / bagInf, 1.2);
-          s.vx += mvx * 11 * factor;
-          s.vy += mvy * 11 * factor;
-          s.vrot += (mvx - mvy) * 0.08 * factor;
+    if (this.bagEnabled) {
+      const bagInf = this.baseRadius * 0.9;
+      const dragList = (list, mult) => {
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          const dist = Math.hypot(s.x - px, s.y - py);
+          if (dist < bagInf) {
+            const factor = Math.pow(1 - dist / bagInf, 1.2);
+            s.vx += mvx * mult * factor;
+            s.vy += mvy * mult * factor;
+          }
         }
-      }
+      };
+      dragList(this.bagShards, 11);
+      dragList(this.bagSand, 15);
+      dragList(this.bagItems, 10);
     }
   }
 
@@ -732,28 +919,79 @@ class SquishyEngine {
       }
     }
 
-    // 5.2 套袋模式：袋内碎屑受微重力 + 粘滞阻尼 + 袋壁边界反弹，可揉捏混合
-    if (this.bagEnabled && this.bagShards.length > 0) {
-      const halfW = this.baseRadius * 1.06;
-      const halfH = this.baseRadius * 1.12;
-      const damp = Math.pow(0.08, dt);
-      for (let i = 0; i < this.bagShards.length; i++) {
-        const s = this.bagShards[i];
-        s.vy += 45 * dt; // 袋内轻微下沉感
-        s.vx *= damp;
-        s.vy *= damp;
-        s.vrot *= damp;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.rot += s.vrot * dt;
+    // 5.2 套袋模式：袋内多捏捏 + 沙砾 + 碎屑 + 果冻液体气泡物理
+    if (this.bagEnabled) {
+      const halfW = this.baseRadius * 1.02;
+      const topLim = this.cy - this.baseRadius * 0.65;
+      const botLim = this.cy + this.baseRadius * 1.15;
+      const damp = Math.pow(0.06, dt);
 
-        // 限制在半透明袋子内部边界
-        const dx = s.x - this.cx;
-        const dy = s.y - this.cy;
-        if (dx < -halfW) { s.x = this.cx - halfW; s.vx = Math.abs(s.vx) * 0.45; }
-        else if (dx > halfW) { s.x = this.cx + halfW; s.vx = -Math.abs(s.vx) * 0.45; }
-        if (dy < -halfH) { s.y = this.cy - halfH; s.vy = Math.abs(s.vy) * 0.45; }
-        else if (dy > halfH) { s.y = this.cy + halfH; s.vy = -Math.abs(s.vy) * 0.45; }
+      // 袋内多捏捏互相挤压碰撞 + 袋壁回弹
+      for (let i = 0; i < this.bagItems.length; i++) {
+        const a = this.bagItems[i];
+        a.vy += 120 * dt;
+        a.vx *= damp;
+        a.vy *= damp;
+        a.x += a.vx * dt;
+        a.y += a.vy * dt;
+        a.sx += (1 - a.sx) * Math.min(1, dt * 10);
+        a.sy += (1 - a.sy) * Math.min(1, dt * 10);
+        if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt * 5);
+
+        if (a.x - a.r < this.cx - halfW) { a.x = this.cx - halfW + a.r; a.vx = Math.abs(a.vx) * 0.4; }
+        if (a.x + a.r > this.cx + halfW) { a.x = this.cx + halfW - a.r; a.vx = -Math.abs(a.vx) * 0.4; }
+        if (a.y - a.r < topLim) { a.y = topLim + a.r; a.vy = Math.abs(a.vy) * 0.4; }
+        if (a.y + a.r > botLim) { a.y = botLim - a.r; a.vy = -Math.abs(a.vy) * 0.35; }
+      }
+      for (let i = 0; i < this.bagItems.length; i++) {
+        for (let j = i + 1; j < this.bagItems.length; j++) {
+          const a = this.bagItems[i];
+          const b = this.bagItems[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const minD = (a.r + b.r) * 0.94;
+          if (dist < minD) {
+            const overlap = (minD - dist) * 0.5;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+          }
+        }
+      }
+
+      // 袋内碎屑 & 彩色沙砾
+      const updateParticles = (list, grav) => {
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          s.vy += grav * dt;
+          s.vx *= damp;
+          s.vy *= damp;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          if (s.rot !== undefined) { s.vrot *= damp; s.rot += s.vrot * dt; }
+          if (s.x < this.cx - halfW) { s.x = this.cx - halfW; s.vx = Math.abs(s.vx) * 0.45; }
+          else if (s.x > this.cx + halfW) { s.x = this.cx + halfW; s.vx = -Math.abs(s.vx) * 0.45; }
+          if (s.y < topLim) { s.y = topLim; s.vy = Math.abs(s.vy) * 0.45; }
+          else if (s.y > botLim) { s.y = botLim; s.vy = -Math.abs(s.vy) * 0.35; }
+        }
+      };
+      updateParticles(this.bagShards, 55);
+      updateParticles(this.bagSand, 95);
+
+      // 果冻液体气泡漂浮
+      if (this.bagLiquid && this.bagLiquid.bubbles) {
+        this.bagLiquid.bubbles.forEach((b) => {
+          b.x += (b.vx + Math.sin(this.elapsed * 2 + b.r) * 6) * dt;
+          b.y += b.vy * dt;
+          if (b.y < topLim + 20) {
+            b.y = botLim - 10;
+            b.x = this.cx + (Math.random() - 0.5) * halfW * 1.6;
+          }
+        });
       }
     }
 
@@ -826,8 +1064,8 @@ class SquishyEngine {
     ctx.beginPath();
     ctx.ellipse(
       this.cx,
-      this.cy + R * 0.96,
-      R * 0.82 * this.scaleX,
+      this.cy + R * (this.bagEnabled ? 1.24 : 0.96),
+      R * (this.bagEnabled ? 1.02 : 0.82) * this.scaleX,
       R * 0.2,
       0,
       0,
@@ -837,6 +1075,9 @@ class SquishyEngine {
     ctx.fill();
     ctx.restore();
 
+    if (this.bagEnabled) {
+      this._renderBagMode(ctx, R, theme);
+    } else {
     // 2. 捏捏主体（包含软芯 + 脆壳层，应用整体弹性缩放）
     ctx.save();
     ctx.translate(this.cx, this.cy);
@@ -1025,6 +1266,7 @@ class SquishyEngine {
     ctx.restore();
 
     ctx.restore(); // 结束整体缩放
+    } // 结束普通模式渲染
 
     // 3. 按压涟漪
     for (let i = 0; i < this.ripples.length; i++) {
@@ -1039,10 +1281,10 @@ class SquishyEngine {
       ctx.restore();
     }
 
-    // 4. 飞溅的脆皮碎片粒子（普通模式） + 袋内混合碎屑（套袋模式）
-    const drawShardList = (list) => {
-      for (let i = 0; i < list.length; i++) {
-        const s = list[i];
+    // 4. 飞溅的脆皮碎片粒子（普通模式）
+    if (!this.bagEnabled) {
+      for (let i = 0; i < this.shards.length; i++) {
+        const s = this.shards[i];
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.rotate(s.rot);
@@ -1060,13 +1302,6 @@ class SquishyEngine {
         ctx.stroke();
         ctx.restore();
       }
-    };
-    drawShardList(this.bagShards);
-    drawShardList(this.shards);
-
-    // 4.2 半透明塑料袋（套袋模式覆盖在捏捏与袋内碎屑之上）
-    if (this.bagEnabled) {
-      this._drawPlasticBag(ctx, R, theme);
     }
 
     // 5. 解压弹跳文字
@@ -1172,75 +1407,250 @@ class SquishyEngine {
     ctx.restore();
   }
 
-  _drawPlasticBag(ctx, R, theme) {
-    ctx.save();
-    ctx.translate(this.cx, this.cy);
-    ctx.scale(1 + (this.scaleX - 1) * 0.45, 1 + (this.scaleY - 1) * 0.45);
-    ctx.translate(-this.cx, -this.cy);
+  _tracePouchPath(ctx, R) {
+    const cx = this.cx;
+    const cy = this.cy;
+    const topY = cy - R * 0.82;
+    const botY = cy + R * 1.22;
+    const neckW = R * 0.56;
+    const botW = R * 1.24;
 
-    const w = R * 2.42;
-    const h = R * 2.66;
-    const x = this.cx - w / 2;
-    const y = this.cy - h / 2 - R * 0.04;
-    const r = 22;
-
-    // 袋身圆角矩形路径
     ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.moveTo(cx - neckW, topY);
+    ctx.quadraticCurveTo(cx - botW * 0.96, cy - R * 0.2, cx - botW, botY - 26);
+    ctx.quadraticCurveTo(cx - botW, botY, cx - botW + 28, botY);
+    ctx.lineTo(cx + botW - 28, botY);
+    ctx.quadraticCurveTo(cx + botW, botY, cx + botW, botY - 26);
+    ctx.quadraticCurveTo(cx + botW * 0.96, cy - R * 0.2, cx + neckW, topY);
     ctx.closePath();
+  }
 
-    // 半透明磨砂膜底色
-    const bagGrad = ctx.createLinearGradient(x, y, x + w, y + h);
-    bagGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
-    bagGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.06)');
-    bagGrad.addColorStop(1, 'rgba(255, 255, 255, 0.22)');
-    ctx.fillStyle = bagGrad;
+  _renderBagMode(ctx, R, theme) {
+    const cx = this.cx;
+    const cy = this.cy;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1 + (this.scaleX - 1) * 0.5, 1 + (this.scaleY - 1) * 0.5);
+    ctx.translate(-cx, -cy);
+
+    // 1. 袋子背层磨砂半透明底
+    this._tracePouchPath(ctx, R);
+    ctx.fillStyle = theme.darkMode ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.42)';
     ctx.fill();
 
-    // 袋子边缘反光描边
-    ctx.strokeStyle = theme.darkMode ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    // 顶部热封压边线
-    const sealY = y + 18;
-    ctx.beginPath();
-    ctx.moveTo(x + 8, sealY);
-    ctx.lineTo(x + w - 8, sealY);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // 塑料袋斜向褶皱反光高光
+    // 2. 裁剪袋内区域绘制：果冻液体 + 多捏捏 + 碎壳 + 彩色沙砾
     ctx.save();
+    this._tracePouchPath(ctx, R);
     ctx.clip();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
-    ctx.beginPath();
-    ctx.moveTo(x + w * 0.12, y);
-    ctx.lineTo(x + w * 0.26, y);
-    ctx.lineTo(x + w * 0.04, y + h * 0.65);
-    ctx.lineTo(x - w * 0.06, y + h * 0.65);
-    ctx.closePath();
-    ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.beginPath();
-    ctx.moveTo(x + w * 0.78, y + h * 0.2);
-    ctx.lineTo(x + w * 0.88, y + h * 0.2);
-    ctx.lineTo(x + w * 0.64, y + h);
-    ctx.lineTo(x + w * 0.54, y + h);
-    ctx.closePath();
+    // 2.1 果冻液体（半透明果冻感 + 顶部波浪液面 + 气泡）
+    if (this.bagLiquid) {
+      const botY = cy + R * 1.22;
+      const topY = cy - R * 0.82;
+      const liqY = botY - (botY - topY) * this.bagLiquid.level;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx - R * 1.4, botY + 10);
+      ctx.lineTo(cx - R * 1.4, liqY);
+      for (let x = -1.4; x <= 1.45; x += 0.2) {
+        const wx = cx + x * R;
+        const wy = liqY + Math.sin(this.elapsed * 2.6 + x * 4) * 5;
+        ctx.lineTo(wx, wy);
+      }
+      ctx.lineTo(cx + R * 1.4, botY + 10);
+      ctx.closePath();
+      ctx.fillStyle = this.bagLiquid.color;
+      ctx.globalAlpha = 0.42;
+      ctx.fill();
+
+      // 液体气泡
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = '#FFFFFF';
+      (this.bagLiquid.bubbles || []).forEach((b) => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // 2.2 袋内多个多种捏捏
+    for (let i = 0; i < this.bagItems.length; i++) {
+      const it = this.bagItems[i];
+      const { core, shell } = it.squishy;
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      ctx.scale(it.sx, it.sy);
+
+      // 软芯
+      const cg = ctx.createRadialGradient(-it.r * 0.25, -it.r * 0.25, it.r * 0.1, 0, 0, it.r);
+      cg.addColorStop(0, core.innerColor);
+      cg.addColorStop(1, core.outerColor);
+      ctx.beginPath();
+      ctx.arc(0, 0, it.r, 0, Math.PI * 2);
+      ctx.fillStyle = cg;
+      ctx.fill();
+
+      // 未碎的脆壳层
+      if (!it.broken) {
+        const sg = ctx.createRadialGradient(-it.r * 0.25, -it.r * 0.28, it.r * 0.08, 0, 0, it.r);
+        sg.addColorStop(0, shell.baseColor);
+        sg.addColorStop(1, shell.edgeColor);
+        ctx.globalAlpha = shell.opacity * 0.92;
+        ctx.fillStyle = sg;
+        ctx.fill();
+
+        // 裂纹
+        const dmg = it.maxHp - it.hp;
+        if (dmg > 0) {
+          ctx.globalAlpha = 1;
+          const cnt = Math.min(it.cracks.length, dmg + 1);
+          for (let c = 0; c < cnt; c++) {
+            const cr = it.cracks[c];
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(cr.a) * cr.len, Math.sin(cr.a) * cr.len);
+            ctx.strokeStyle = shell.crackDark;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 软润高光
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(-it.r * 0.3, -it.r * 0.32, it.r * 0.28, it.r * 0.14, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2.3 袋内碎壳
+    for (let i = 0; i < this.bagShards.length; i++) {
+      const s = this.bagShards[i];
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.rot);
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      s.verts.forEach((v, idx) => {
+        if (idx === 0) ctx.moveTo(v.x, v.y);
+        else ctx.lineTo(v.x, v.y);
+      });
+      ctx.closePath();
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2.4 袋内彩色沙砾
+    for (let i = 0; i < this.bagSand.length; i++) {
+      const g = this.bagSand[i];
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+      ctx.fillStyle = g.color;
+      ctx.fill();
+    }
+
+    // 2.5 烦恼便签
+    if (this.worryText) {
+      this._drawWorryNote(ctx, R);
+    }
+
+    // 2.6 指尖按压凹陷
+    if (this.pointers.size > 0) {
+      this.pointers.forEach((ptr) => {
+        const ig = ctx.createRadialGradient(ptr.x, ptr.y, 4, ptr.x, ptr.y, 48);
+        ig.addColorStop(0, 'rgba(0,0,0,0.16)');
+        ig.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = ig;
+        ctx.beginPath();
+        ctx.arc(ptr.x, ptr.y, 48, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    ctx.restore(); // 结束袋内裁剪
+
+    // 3. 袋子表层磨砂塑料膜 + 褶皱高光 + 束口顶边
+    this._tracePouchPath(ctx, R);
+    const frontGrad = ctx.createLinearGradient(cx - R * 1.2, cy - R, cx + R * 1.2, cy + R * 1.2);
+    frontGrad.addColorStop(0, 'rgba(255,255,255,0.34)');
+    frontGrad.addColorStop(0.45, 'rgba(255,255,255,0.08)');
+    frontGrad.addColorStop(0.75, 'rgba(255,255,255,0.22)');
+    frontGrad.addColorStop(1, 'rgba(255,255,255,0.38)');
+    ctx.fillStyle = frontGrad;
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // 顶部束口褶皱荷叶边
+    const neckY = cy - R * 0.82;
+    ctx.beginPath();
+    ctx.moveTo(cx - R * 0.52, neckY);
+    ctx.lineTo(cx - R * 0.72, neckY - R * 0.28);
+    ctx.quadraticCurveTo(cx, neckY - R * 0.36, cx + R * 0.72, neckY - R * 0.28);
+    ctx.lineTo(cx + R * 0.52, neckY);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // 4. 珠光半透明纱带蝴蝶结（还原参考图束口袋质感）
+    this._drawRibbonBow(ctx, cx, neckY, R * 0.42);
+
     ctx.restore();
+  }
 
+  _drawRibbonBow(ctx, x, y, s) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.lineWidth = 1.8;
+
+    // 左蝴蝶结耳
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-s * 0.9, -s * 0.95, -s * 1.45, -s * 0.25, -s * 1.15, s * 0.35);
+    ctx.bezierCurveTo(-s * 0.85, s * 0.7, -s * 0.25, s * 0.25, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+
+    // 右蝴蝶结耳
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(s * 0.9, -s * 0.95, s * 1.45, -s * 0.25, s * 1.15, s * 0.35);
+    ctx.bezierCurveTo(s * 0.85, s * 0.7, s * 0.25, s * 0.25, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+
+    // 左右飘带
+    ctx.beginPath();
+    ctx.moveTo(-4, 4);
+    ctx.quadraticCurveTo(-s * 0.65, s * 0.55, -s * 0.95, s * 1.15);
+    ctx.lineTo(-s * 0.6, s * 1.05);
+    ctx.quadraticCurveTo(-s * 0.35, s * 0.55, 0, 6);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(4, 4);
+    ctx.quadraticCurveTo(s * 0.65, s * 0.55, s * 0.95, s * 1.15);
+    ctx.lineTo(s * 0.6, s * 1.05);
+    ctx.quadraticCurveTo(s * 0.35, s * 0.55, 0, 6);
+    ctx.fill();
+
+    // 中心结
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 0.22, s * 0.18, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 

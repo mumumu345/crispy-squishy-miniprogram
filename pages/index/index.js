@@ -5,6 +5,8 @@ const {
   DIY_CORE_PRESETS,
   DIY_SPRINKLE_PRESETS,
   WORRY_QUICK_TAGS,
+  BAG_LIQUID_PRESETS,
+  BAG_SAND_PRESETS,
   applyDiyToSquishy
 } = require('../../data/squishies');
 const AudioManager = require('../../utils/audio');
@@ -19,6 +21,8 @@ Page({
     diyCorePresets: DIY_CORE_PRESETS,
     diySprinklePresets: DIY_SPRINKLE_PRESETS,
     worryQuickTags: WORRY_QUICK_TAGS,
+    bagLiquidPresets: BAG_LIQUID_PRESETS,
+    bagSandPresets: BAG_SAND_PRESETS,
 
     currentSquishy: SQUISHY_LIST[0],
     currentThicknessId: 'normal',
@@ -27,11 +31,13 @@ Page({
     soundEnabled: true,
     vibrateEnabled: true,
     bagEnabled: false,
+    bagItemCount: 3,
     showHint: true,
 
     pickerVisible: false,
     diyVisible: false,
     worryVisible: false,
+    bagDrawerVisible: false,
 
     diy: {
       shellId: 'default',
@@ -312,20 +318,54 @@ Page({
 
   toggleBag() {
     const next = !this.data.bagEnabled;
-    this.setData({ bagEnabled: next });
+    this.setData({ bagEnabled: next, bagDrawerVisible: next });
     if (this.engine) {
       this.engine.setBagEnabled(next);
+      this.setData({ bagItemCount: this.engine.bagItems.length });
     }
     if (this.audio) this.audio.vibrate('light');
   },
 
+  openBagDrawer() {
+    this.setData({ bagDrawerVisible: true, pickerVisible: false, diyVisible: false, worryVisible: false });
+  },
+
+  addBagSquishy(e) {
+    const id = e.currentTarget.dataset.id;
+    const target = SQUISHY_LIST.find((s) => s.id === id);
+    if (!target || !this.engine) return;
+    const count = this.engine.addBagSquishy(target);
+    this.setData({ bagItemCount: count });
+    if (this.audio) this.audio.playRecoat();
+  },
+
+  clearBagSquishies() {
+    if (!this.engine) return;
+    this.engine.clearBagSquishies();
+    this.setData({ bagItemCount: this.engine.bagItems.length });
+  },
+
+  pourBagLiquid(e) {
+    const color = e.currentTarget.dataset.color || null;
+    if (!this.engine) return;
+    this.engine.pourBagLiquid(color);
+    if (this.audio) this.audio.playSquish();
+  },
+
+  pourBagSand(e) {
+    const color = e.currentTarget.dataset.color || null;
+    if (!this.engine) return;
+    this.engine.pourBagSand(color);
+    if (this.audio) this.audio.playCrack('ice', 2);
+  },
+
   // 款式抽屉
   openPicker() {
-    this.setData({ pickerVisible: true, diyVisible: false, worryVisible: false });
+    this.setData({ pickerVisible: true, diyVisible: false, worryVisible: false, bagDrawerVisible: false });
   },
 
   closeAllDrawers() {
-    this.setData({ pickerVisible: false, diyVisible: false, worryVisible: false });
+    this.setData({ pickerVisible: false, diyVisible: false, worryVisible: false, bagDrawerVisible: false });
   },
 
   selectSquishy(e) {

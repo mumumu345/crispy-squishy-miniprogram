@@ -280,9 +280,10 @@
           <span>已捏完</span>
           <span class="stat-val" id="totalCompleted">0</span>
         </div>
-        <div style="display:flex;gap:6px;">
+        <div style="display:flex;gap:5px;">
           <div class="icon-btn" id="bagBtn">🛍️ 套袋</div>
-          <div class="icon-btn" id="soundBtn">🔊 音效</div>
+          <div class="icon-btn" id="soundBtn">🔊</div>
+          <div class="icon-btn" id="vibrateBtn">📳</div>
         </div>
       </div>
 
@@ -303,6 +304,7 @@
 
     <div class="stage-wrap">
       <canvas id="squishyCanvas"></canvas>
+      <div id="bagMixBtn" style="position:absolute;top:10px;left:16px;padding:5px 12px;border-radius:999px;color:#fff;font-size:12px;font-weight:700;display:none;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.16);z-index:15;">🧪 袋内加料 (3/9)</div>
       <div class="combo-badge" id="comboBadge"></div>
       <div class="hint-bubble" id="hintBubble">👆 用鼠标点击或按住拖动，把脆壳捏碎吧</div>
     </div>
@@ -374,6 +376,40 @@
         <div id="worryHistoryList"></div>
       </div>
     </div>
+
+    <!-- 束口袋工坊抽屉 -->
+    <div class="drawer-sheet" id="bagSheet">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title">🛍️ 束口袋混合工坊</div>
+          <div class="drawer-sub">放入多个捏捏，倒入果冻液体与彩色沙砾混合揉捏</div>
+        </div>
+        <div class="drawer-close" data-close>✕</div>
+      </div>
+      <div class="drawer-scroll">
+        <div class="diy-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div class="diy-label" style="margin:0;">💧 倒入果冻液体</div>
+            <span id="clearLiquidBtn" style="font-size:12px;font-weight:600;cursor:pointer;">倒掉液体</span>
+          </div>
+          <div class="swatch-row" id="bagLiquidRow"></div>
+        </div>
+        <div class="diy-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div class="diy-label" style="margin:0;">✨ 倒入彩色沙砾（可多色混倒）</div>
+            <span id="clearSandBtn" style="font-size:12px;font-weight:600;cursor:pointer;">清空沙砾</span>
+          </div>
+          <div class="swatch-row" id="bagSandRow"></div>
+        </div>
+        <div class="diy-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div class="diy-label" id="bagCountTitle" style="margin:0;">🧁 放入捏捏 (3/9)</div>
+            <span id="clearBagItemsBtn" style="font-size:12px;font-weight:600;cursor:pointer;">重置为1个</span>
+          </div>
+          <div class="chip-row" id="bagSquishyRow"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>window.module = { exports: {} };</script>
@@ -390,6 +426,8 @@
       DIY_CORE_PRESETS: diyCorePresets,
       DIY_SPRINKLE_PRESETS: diySprinklePresets,
       WORRY_QUICK_TAGS: worryQuickTags,
+      BAG_LIQUID_PRESETS: bagLiquidPresets,
+      BAG_SAND_PRESETS: bagSandPresets,
       applyDiyToSquishy
     } = window.__SQUISHY_DATA__;
 
@@ -431,6 +469,8 @@
     const pickerSheet = document.getElementById('pickerSheet');
     const diySheet = document.getElementById('diySheet');
     const worrySheet = document.getElementById('worrySheet');
+    const bagSheet = document.getElementById('bagSheet');
+    const bagMixBtn = document.getElementById('bagMixBtn');
 
     document.getElementById('pickerBtn').textContent = `🧁 款式(${squishyList.length})`;
     document.getElementById('pickerSub').textContent = `共 ${squishyList.length} 种风味与质感，随时切换`;
@@ -509,7 +549,7 @@
       currentSquishy = sq;
       const t = sq.theme;
       frame.classList.toggle('is-dark', !!t.darkMode);
-      [pickerSheet, diySheet, worrySheet].forEach(el => el.classList.toggle('sheet-dark', !!t.darkMode));
+      [pickerSheet, diySheet, worrySheet, bagSheet].forEach(el => el.classList.toggle('sheet-dark', !!t.darkMode));
       frame.style.background = `linear-gradient(180deg, ${t.bgTop} 0%, ${t.bgBottom} 100%)`;
       frame.style.color = t.textColor;
 
@@ -528,11 +568,16 @@
       comboBadge.style.background = `linear-gradient(135deg, ${t.accent}, ${t.accentDark})`;
       document.getElementById('worryConfirmBtn').style.background = `linear-gradient(135deg, ${t.accent}, ${t.accentDark})`;
       document.getElementById('resetDiyBtn').style.color = t.accent;
+      bagMixBtn.style.background = t.accent;
+      ['clearLiquidBtn', 'clearSandBtn', 'clearBagItemsBtn'].forEach(id => {
+        document.getElementById(id).style.color = t.accent;
+      });
 
       renderThicknessTabs();
       renderGrid();
       renderDiyUI();
       renderWorryUI();
+      renderBagUI();
     }
 
     function renderThicknessTabs() {
@@ -661,6 +706,46 @@
       }
     }
 
+    function renderBagUI() {
+      const cnt = engine.bagItems.length;
+      bagMixBtn.textContent = `🧪 袋内加料 (${cnt}/9)`;
+      document.getElementById('bagCountTitle').textContent = `🧁 放入捏捏 (${cnt}/9)`;
+
+      const liqRow = document.getElementById('bagLiquidRow');
+      liqRow.innerHTML = '';
+      bagLiquidPresets.forEach(p => {
+        const el = document.createElement('div');
+        el.className = 'swatch-item';
+        el.innerHTML = `<div class="swatch-dot" style="background:${p.color};"></div><div class="swatch-name">${p.name}</div>`;
+        el.onclick = () => { engine.pourBagLiquid(p.color); playSound('squish', 0.6); };
+        liqRow.appendChild(el);
+      });
+
+      const sandRow = document.getElementById('bagSandRow');
+      sandRow.innerHTML = '';
+      bagSandPresets.forEach(p => {
+        const el = document.createElement('div');
+        el.className = 'swatch-item';
+        el.innerHTML = `<div class="swatch-dot" style="background:${p.color};"></div><div class="swatch-name">${p.name}</div>`;
+        el.onclick = () => { engine.pourBagSand(p.color); playSound('crack3', 0.65); };
+        sandRow.appendChild(el);
+      });
+
+      const sqRow = document.getElementById('bagSquishyRow');
+      sqRow.innerHTML = '';
+      squishyList.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'chip-item';
+        el.textContent = '+ ' + item.name;
+        el.onclick = () => {
+          engine.addBagSquishy(item);
+          playSound('recoat', 0.65);
+          renderBagUI();
+        };
+        sqRow.appendChild(el);
+      });
+    }
+
     function openDrawer(sheet) {
       closeAllDrawers();
       drawerMask.classList.add('show');
@@ -668,7 +753,7 @@
     }
     function closeAllDrawers() {
       drawerMask.classList.remove('show');
-      [pickerSheet, diySheet, worrySheet].forEach(el => el.classList.remove('show'));
+      [pickerSheet, diySheet, worrySheet, bagSheet].forEach(el => el.classList.remove('show'));
     }
 
     const activePointerIds = new Set();
@@ -703,17 +788,31 @@
       engine.recoat(true);
     };
     let bagEnabled = false;
+    let vibrateEnabled = true;
     document.getElementById('bagBtn').onclick = (e) => {
       bagEnabled = !bagEnabled;
       engine.setBagEnabled(bagEnabled);
       e.target.textContent = bagEnabled ? '🛍️ 已套袋' : '🛍️ 套袋';
       e.target.style.background = bagEnabled ? currentSquishy.theme.accent : '';
       e.target.style.color = bagEnabled ? '#fff' : '';
+      bagMixBtn.style.display = bagEnabled ? 'block' : 'none';
+      renderBagUI();
+      if (bagEnabled) openDrawer(bagSheet);
     };
+    bagMixBtn.onclick = () => { renderBagUI(); openDrawer(bagSheet); };
+    document.getElementById('clearLiquidBtn').onclick = () => engine.pourBagLiquid(null);
+    document.getElementById('clearSandBtn').onclick = () => engine.pourBagSand(null);
+    document.getElementById('clearBagItemsBtn').onclick = () => { engine.clearBagSquishies(); renderBagUI(); };
     document.getElementById('soundBtn').onclick = (e) => {
       soundEnabled = !soundEnabled;
-      e.target.textContent = soundEnabled ? '🔊 音效' : '🔇 静音';
+      e.target.textContent = soundEnabled ? '🔊' : '🔇';
       e.target.classList.toggle('muted', !soundEnabled);
+    };
+    document.getElementById('vibrateBtn').onclick = (e) => {
+      vibrateEnabled = !vibrateEnabled;
+      e.target.textContent = vibrateEnabled ? '📳' : '📴';
+      e.target.classList.toggle('muted', !vibrateEnabled);
+      if (vibrateEnabled && navigator.vibrate) navigator.vibrate(15);
     };
     document.getElementById('pickerBtn').onclick = () => openDrawer(pickerSheet);
     document.getElementById('diyBtn').onclick = () => openDrawer(diySheet);

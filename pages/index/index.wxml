@@ -80,6 +80,16 @@
       bindtouchcancel="onCanvasTouchEnd"
     ></canvas>
 
+    <!-- 套袋模式下：袋内加料快捷按钮 -->
+    <view
+      class="bag-mix-btn"
+      wx:if="{{bagEnabled}}"
+      style="background: {{currentSquishy.theme.accent}};"
+      bindtap="openBagDrawer"
+    >
+      <text>🧪 袋内加料 ({{bagItemCount}}/9)</text>
+    </view>
+
     <!-- 连击 Combo 徽章 -->
     <view
       class="combo-badge"
@@ -142,7 +152,7 @@
   </view>
 
   <!-- 统一遮罩 -->
-  <view class="drawer-mask {{(pickerVisible || diyVisible || worryVisible) ? 'show' : ''}}" bindtap="closeAllDrawers"></view>
+  <view class="drawer-mask {{(pickerVisible || diyVisible || worryVisible || bagDrawerVisible) ? 'show' : ''}}" bindtap="closeAllDrawers"></view>
 
   <!-- 1. 底部款式选择抽屉 -->
   <view class="drawer-sheet {{pickerVisible ? 'show' : ''}} {{currentSquishy.theme.darkMode ? 'sheet-dark' : ''}}">
@@ -304,6 +314,76 @@
             </view>
             <text class="worry-record-meta">{{item.time}} · 用「{{item.squishyName}}」捏碎</text>
           </view>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 4. 束口袋加料工坊抽屉（多捏捏 + 果冻液体 + 彩色沙砾） -->
+  <view class="drawer-sheet {{bagDrawerVisible ? 'show' : ''}} {{currentSquishy.theme.darkMode ? 'sheet-dark' : ''}}">
+    <view class="drawer-header">
+      <view>
+        <text class="drawer-title">🛍️ 束口袋混合工坊</text>
+        <text class="drawer-sub">放入多个捏捏，倒入果冻液体与彩色沙砾混合揉捏</text>
+      </view>
+      <view class="drawer-close" bindtap="closeAllDrawers">✕</view>
+    </view>
+
+    <scroll-view scroll-y="true" class="drawer-scroll">
+      <!-- 1. 倒入果冻液体 -->
+      <view class="diy-section">
+        <view class="section-top-row">
+          <text class="diy-label">💧 倒入果冻液体</text>
+          <text class="reset-link" style="color: {{currentSquishy.theme.accent}};" bindtap="pourBagLiquid">倒掉液体</text>
+        </view>
+        <view class="swatch-row">
+          <view
+            wx:for="{{bagLiquidPresets}}"
+            wx:key="id"
+            class="swatch-item"
+            data-color="{{item.color}}"
+            bindtap="pourBagLiquid"
+          >
+            <view class="swatch-dot" style="background: {{item.color}};"></view>
+            <text class="swatch-name">{{item.name}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 2. 倒入彩色沙砾 -->
+      <view class="diy-section">
+        <view class="section-top-row">
+          <text class="diy-label">✨ 倒入彩色沙砾（可多色混倒）</text>
+          <text class="reset-link" style="color: {{currentSquishy.theme.accent}};" bindtap="pourBagSand">清空沙砾</text>
+        </view>
+        <view class="swatch-row">
+          <view
+            wx:for="{{bagSandPresets}}"
+            wx:key="id"
+            class="swatch-item"
+            data-color="{{item.color}}"
+            bindtap="pourBagSand"
+          >
+            <view class="swatch-dot" style="background: {{item.color}};"></view>
+            <text class="swatch-name">{{item.name}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 3. 放入多个多种捏捏 -->
+      <view class="diy-section">
+        <view class="section-top-row">
+          <text class="diy-label">🧁 放入捏捏（当前 {{bagItemCount}}/9 个）</text>
+          <text class="reset-link" style="color: {{currentSquishy.theme.accent}};" bindtap="clearBagSquishies">重置为1个</text>
+        </view>
+        <view class="chip-row">
+          <view
+            wx:for="{{squishyList}}"
+            wx:key="id"
+            class="chip-item"
+            data-id="{{item.id}}"
+            bindtap="addBagSquishy"
+          >+ {{item.name}}</view>
         </view>
       </view>
     </scroll-view>

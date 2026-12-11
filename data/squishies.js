@@ -457,6 +457,24 @@ const DIY_SPRINKLE_PRESETS = [
 
 const WORRY_QUICK_TAGS = ['加班好累', 'DDL焦虑', '不想早起', '水逆退散', '方案又改了', '失眠多梦'];
 
+const BAG_LIQUID_PRESETS = [
+  { id: 'glacier_blue', name: '冰川蓝', color: '#60C5F1' },
+  { id: 'strawberry_pink', name: '草莓粉', color: '#FF8FB3' },
+  { id: 'peach_amber', name: '蜜桃橘', color: '#FFA477' },
+  { id: 'taro_purple', name: '香芋紫', color: '#B794F4' },
+  { id: 'matcha_green', name: '抹茶绿', color: '#7ED99A' },
+  { id: 'crystal_clear', name: '清透露', color: '#D8F3FF' }
+];
+
+const BAG_SAND_PRESETS = [
+  { id: 'glacier', name: '冰蓝沙', color: '#58B9EB' },
+  { id: 'sakura', name: '樱花粉', color: '#FF7EA8' },
+  { id: 'gold', name: '鎏金沙', color: '#F5C451' },
+  { id: 'lavender', name: '紫晶沙', color: '#A78BFA' },
+  { id: 'mint', name: '薄荷沙', color: '#34D399' },
+  { id: 'pearl', name: '珍珠白', color: '#FFFFFF' }
+];
+
 function applyDiyToSquishy(baseSquishy, diy = {}) {
   if (!baseSquishy) return baseSquishy;
   const shellPreset = DIY_SHELL_PRESETS.find((p) => p.id === diy.shellId);
@@ -484,5 +502,7 @@ module.exports = {
   DIY_CORE_PRESETS,
   DIY_SPRINKLE_PRESETS,
   WORRY_QUICK_TAGS,
+  BAG_LIQUID_PRESETS,
+  BAG_SAND_PRESETS,
   applyDiyToSquishy
 };
