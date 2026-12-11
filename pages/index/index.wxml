@@ -1,0 +1,154 @@
+<view
+  class="page-root {{currentSquishy.theme.darkMode ? 'is-dark' : ''}}"
+  style="background: linear-gradient(180deg, {{currentSquishy.theme.bgTop}} 0%, {{currentSquishy.theme.bgBottom}} 100%); color: {{currentSquishy.theme.textColor}};"
+>
+  <!-- 顶部安全区与标题栏 -->
+  <view class="top-bar" style="padding-top: {{statusBarHeight + 8}}px;">
+    <view class="title-area">
+      <view class="title-row">
+        <text class="squishy-name">{{currentSquishy.name}}</text>
+        <text
+          class="squishy-tag"
+          style="background: {{currentSquishy.theme.accent}}22; color: {{currentSquishy.theme.accent}};"
+        >{{currentSquishy.tag}}</text>
+      </view>
+      <text class="squishy-desc" style="color: {{currentSquishy.theme.subTextColor}};">{{currentSquishy.desc}}</text>
+    </view>
+
+    <!-- 快捷设置 + 统计胶囊 -->
+    <view class="hud-row">
+      <view class="stat-pill">
+        <text class="stat-label">今日咔嚓</text>
+        <text class="stat-value" style="color: {{currentSquishy.theme.accent}};">{{stats.todayCracks}}</text>
+        <text class="stat-divider">|</text>
+        <text class="stat-label">已捏完</text>
+        <text class="stat-value" style="color: {{currentSquishy.theme.accent}};">{{stats.totalCompleted}}</text>
+      </view>
+
+      <view class="toggle-group">
+        <view class="icon-btn {{soundEnabled ? 'active' : 'muted'}}" bindtap="toggleSound">
+          <text class="icon-text">{{soundEnabled ? '🔊 音效' : '🔇 静音'}}</text>
+        </view>
+        <view class="icon-btn {{vibrateEnabled ? 'active' : 'muted'}}" bindtap="toggleVibrate">
+          <text class="icon-text">{{vibrateEnabled ? '📳 震动' : '📴 关震'}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 脆壳完整度进度条 -->
+    <view class="progress-wrap">
+      <view class="progress-meta">
+        <text class="progress-label" style="color: {{currentSquishy.theme.subTextColor}};">脆壳完整度</text>
+        <text class="progress-pct" style="color: {{currentSquishy.theme.accent}};">{{shellPercent}}%</text>
+      </view>
+      <view class="progress-track">
+        <view
+          class="progress-fill"
+          style="width: {{shellPercent}}%; background: linear-gradient(90deg, {{currentSquishy.theme.accent}} 0%, {{currentSquishy.theme.accentDark}} 100%);"
+        ></view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 中央 Canvas 2D 互动捏捏舞台 -->
+  <view class="stage-wrap">
+    <canvas
+      id="squishyCanvas"
+      type="2d"
+      class="squishy-canvas"
+      disable-scroll="true"
+      bindtouchstart="onCanvasTouchStart"
+      bindtouchmove="onCanvasTouchMove"
+      bindtouchend="onCanvasTouchEnd"
+      bindtouchcancel="onCanvasTouchEnd"
+    ></canvas>
+
+    <!-- 初次引导气泡 -->
+    <view class="hint-bubble" wx:if="{{showHint}}">
+      <text>👆 点击或手指揉捏表面，把脆壳捏碎吧</text>
+    </view>
+
+    <!-- 完美捏碎庆祝提示 -->
+    <view class="complete-banner" wx:if="{{shellPercent === 0}}">
+      <text style="color: {{currentSquishy.theme.accent}};">✨ 脆壳已全部捏碎！软芯也可以继续揉捏哦</text>
+    </view>
+  </view>
+
+  <!-- 底部操控区 -->
+  <view class="bottom-panel">
+    <!-- 脆皮厚度切换 -->
+    <view class="thickness-bar">
+      <text class="thickness-title" style="color: {{currentSquishy.theme.subTextColor}};">脆皮厚度</text>
+      <view class="thickness-tabs">
+        <view
+          wx:for="{{thicknessModes}}"
+          wx:key="id"
+          class="thickness-tab {{currentThicknessId === item.id ? 'selected' : ''}}"
+          style="{{currentThicknessId === item.id ? 'background:' + currentSquishy.theme.accent + '; color:#FFFFFF;' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="selectThickness"
+        >{{item.label}}</view>
+      </view>
+    </view>
+
+    <!-- 主操作按钮 -->
+    <view class="action-row">
+      <view
+        class="btn-recoat {{shellPercent === 0 ? 'pulse' : ''}}"
+        style="background: linear-gradient(135deg, {{currentSquishy.theme.accent}} 0%, {{currentSquishy.theme.accentDark}} 100%);"
+        bindtap="handleRecoat"
+      >
+        <text class="btn-icon">✨</text>
+        <text class="btn-label">重新裹脆皮</text>
+      </view>
+
+      <view class="btn-picker" bindtap="openPicker">
+        <text class="btn-icon">🎨</text>
+        <text class="btn-label">换款式 ({{squishyList.length}})</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 款式选择抽屉遮罩 -->
+  <view class="drawer-mask {{pickerVisible ? 'show' : ''}}" bindtap="closePicker"></view>
+
+  <!-- 底部款式选择抽屉 -->
+  <view class="drawer-sheet {{pickerVisible ? 'show' : ''}} {{currentSquishy.theme.darkMode ? 'sheet-dark' : ''}}">
+    <view class="drawer-header">
+      <view>
+        <text class="drawer-title">选择脆皮捏捏款式</text>
+        <text class="drawer-sub">共 {{squishyList.length}} 种风味与质感，随时切换</text>
+      </view>
+      <view class="drawer-close" bindtap="closePicker">✕</view>
+    </view>
+
+    <scroll-view scroll-y="true" class="drawer-scroll">
+      <view class="squishy-grid">
+        <view
+          wx:for="{{squishyList}}"
+          wx:key="id"
+          class="squishy-card {{currentSquishy.id === item.id ? 'card-active' : ''}}"
+          style="border-color: {{currentSquishy.id === item.id ? item.theme.accent : 'transparent'}};"
+          data-id="{{item.id}}"
+          bindtap="selectSquishy"
+        >
+          <!-- 预览双色质感球 -->
+          <view class="card-preview" style="background: linear-gradient(135deg, {{item.theme.bgTop}}, {{item.theme.bgBottom}});">
+            <view
+              class="preview-orb"
+              style="background: radial-gradient(circle at 35% 30%, {{item.shell.baseColor}} 0%, {{item.shell.edgeColor}} 75%); box-shadow: inset 0 -6rpx 12rpx {{item.core.outerColor}}66;"
+            >
+              <view class="preview-core-peek" style="background: {{item.core.innerColor}};"></view>
+            </view>
+            <text class="card-tag" style="color: {{item.theme.accent}}; background: {{item.theme.accent}}1A;">{{item.tag}}</text>
+          </view>
+
+          <view class="card-info">
+            <text class="card-name">{{item.name}}</text>
+            <text class="card-desc">{{item.desc}}</text>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+</view>

@@ -1,0 +1,11 @@
+{
+  "name": "crispy-squishy-miniprogram",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "upload": "node scripts/upload.js"
+  },
+  "devDependencies": {
+    "miniprogram-ci": "^2.1.31"
+  }
+}

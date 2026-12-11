@@ -1,0 +1,954 @@
+/**
+ * 脆皮捏捏 Canvas 2D 物理形变 + 脆壳裂纹 + 碎屑粒子引擎
+ * 纯标准 Canvas 2D API，适配微信小程序真机与开发者工具
+ */
+
+const POP_WORDS = ['咔嚓!', '脆!', '酥脆!', '咔!', '好爽!', '解压!'];
+
+class SquishyEngine {
+  constructor(canvas, ctx, width, height, options = {}) {
+    this.canvas = canvas;
+    this.ctx = ctx;
+    this.width = width;
+    this.height = height;
+    this.cx = width / 2;
+    this.cy = height / 2;
+    this.baseRadius = Math.min(width, height) * 0.34;
+
+    this.onCrack = options.onCrack || (() => {});
+    this.onShatter = options.onShatter || (() => {});
+    this.onSquish = options.onSquish || (() => {});
+    this.onProgressChange = options.onProgressChange || (() => {});
+    this.onAllBroken = options.onAllBroken || (() => {});
+
+    this.squishy = null;
+    this.thicknessHp = 2;
+
+    this.points = [];
+    this.tiles = [];
+    this.shards = [];
+    this.ripples = [];
+    this.popTexts = [];
+    this.sprinkles = [];
+
+    this.pointer = {
+      active: false,
+      x: this.cx,
+      y: this.cy,
+      prevX: this.cx,
+      prevY: this.cy,
+      pressTime: 0
+    };
+
+    // 整体果冻弹性缩放状态
+    this.scaleX = 1;
+    this.scaleY = 1;
+    this.scaleVx = 0;
+    this.scaleVy = 0;
+
+    // 重新裹脆皮动画状态
+    this.recoatProgress = 1; // 1 = 完成
+    this.shineProgress = -1; // -1 = 未播放高光扫过
+    this.allBrokenTriggered = false;
+
+    this.rafId = null;
+    this.lastTime = Date.now();
+    this.elapsed = 0;
+  }
+
+  setSquishy(squishy, thicknessHp = 2) {
+    this.squishy = squishy;
+    this.thicknessHp = thicknessHp;
+    this.allBrokenTriggered = false;
+    this.shards = [];
+    this.popTexts = [];
+    this.ripples = [];
+    this.scaleX = 1;
+    this.scaleY = 1;
+    this.scaleVx = 0;
+    this.scaleVy = 0;
+    this._buildShapePoints(squishy.shape);
+    this._buildShellTiles(squishy.shape, thicknessHp);
+    this._buildSprinkles(squishy);
+    this.recoatProgress = 1;
+    this.shineProgress = 0;
+    this._emitProgress();
+  }
+
+  setThickness(thicknessHp) {
+    this.thicknessHp = thicknessHp;
+    if (this.squishy) {
+      this.recoat(false);
+    }
+  }
+
+  recoat(withAnimation = true) {
+    if (!this.squishy) return;
+    this.allBrokenTriggered = false;
+    this._buildShellTiles(this.squishy.shape, this.thicknessHp);
+    this.recoatProgress = withAnimation ? 0 : 1;
+    this.shineProgress = 0;
+    // 给一个 Q 弹回弹感
+    this.scaleVx += 0.04;
+    this.scaleVy -= 0.04;
+    this._emitProgress();
+  }
+
+  start() {
+    if (this.rafId) return;
+    this.lastTime = Date.now();
+    const loop = () => {
+      const now = Date.now();
+      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      this.lastTime = now;
+      this.elapsed += dt;
+
+      this._update(dt);
+      this._render();
+
+      this.rafId = this.canvas.requestAnimationFrame(loop);
+    };
+    this.rafId = this.canvas.requestAnimationFrame(loop);
+  }
+
+  stop() {
+    if (this.rafId) {
+      this.canvas.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  handleTouchStart(x, y) {
+    this.pointer.active = true;
+    this.pointer.x = x;
+    this.pointer.y = y;
+    this.pointer.prevX = x;
+    this.pointer.prevY = y;
+    this.pointer.pressTime = Date.now();
+
+    if (!this._isPointInside(x, y, 1.08)) return;
+
+    this.ripples.push({ x, y, r: 8, maxR: 54, alpha: 0.7 });
+    this.scaleVx += 0.055;
+    this.scaleVy -= 0.055;
+
+    this._applyDeformImpulse(x, y, 18);
+    this._hitShellAt(x, y, 42, true);
+  }
+
+  handleTouchMove(x, y) {
+    if (!this.pointer.active) return;
+    const dx = x - this.pointer.prevX;
+    const dy = y - this.pointer.prevY;
+    const dist = Math.hypot(dx, dy);
+
+    this.pointer.x = x;
+    this.pointer.y = y;
+
+    if (dist > 6 && this._isPointInside(x, y, 1.06)) {
+      this._applyDragForce(x, y, dx, dy);
+      if (dist > 14) {
+        this._hitShellAt(x, y, 34, false);
+        this.pointer.prevX = x;
+        this.pointer.prevY = y;
+      }
+    }
+  }
+
+  handleTouchEnd() {
+    if (this.pointer.active) {
+      this.scaleVx -= 0.03;
+      this.scaleVy += 0.03;
+    }
+    this.pointer.active = false;
+  }
+
+  // 根据造型生成 48 个闭合轮廓控制点
+  _buildShapePoints(shape) {
+    const count = 48;
+    const R = this.baseRadius;
+    this.points = [];
+
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      let r = R;
+      let ox = 0;
+      let oy = 0;
+
+      if (shape === 'paw') {
+        // 猫爪：下方圆润掌心，上方三个圆弧脚趾凸起
+        const topBump =
+          Math.exp(-Math.pow(this._angleDiff(a, -Math.PI * 0.5) / 0.28, 2)) * 0.2 +
+          Math.exp(-Math.pow(this._angleDiff(a, -Math.PI * 0.76) / 0.26, 2)) * 0.19 +
+          Math.exp(-Math.pow(this._angleDiff(a, -Math.PI * 0.24) / 0.26, 2)) * 0.19;
+        r = R * (0.86 + topBump + 0.04 * Math.sin(a));
+        oy = R * 0.05;
+      } else if (shape === 'donut') {
+        r = R * 0.98;
+      } else if (shape === 'pudding') {
+        // 布丁：上窄下宽圆润杯状
+        const sinA = Math.sin(a);
+        const widen = sinA > 0 ? 1 + 0.16 * sinA : 1 - 0.1 * (-sinA);
+        r = R * 0.92 * widen;
+        oy = R * 0.04;
+      } else if (shape === 'mochi') {
+        // 糯米糍：略微扁胖的圆团
+        const rx = R * 1.06;
+        const ry = R * 0.88;
+        const x = this.cx + Math.cos(a) * rx;
+        const y = this.cy + Math.sin(a) * ry + R * 0.03;
+        this.points.push({ angle: a, restX: x, restY: y, x, y, vx: 0, vy: 0 });
+        continue;
+      } else if (shape === 'crystal') {
+        // 极光冰晶：圆润六边形
+        const hex = 1 + 0.075 * Math.cos(6 * a);
+        r = R * 0.96 * hex;
+      } else if (shape === 'toast') {
+        // 厚吐司：圆角方身 + 顶部双拱圆隆
+        const cosA = Math.cos(a);
+        const sinA = Math.sin(a);
+        // 超椭圆圆角方
+        const n = 4.2;
+        const denom = Math.pow(Math.pow(Math.abs(cosA), n) + Math.pow(Math.abs(sinA), n), 1 / n);
+        r = (R * 0.94) / denom;
+        // 顶部微微隆起
+        if (sinA < -0.3) {
+          r *= 1 + 0.08 * Math.exp(-Math.pow((cosA - 0.45) / 0.35, 2)) + 0.08 * Math.exp(-Math.pow((cosA + 0.45) / 0.35, 2));
+        }
+      } else if (shape === 'peach') {
+        // 蜜桃：顶部微凹，底部微尖
+        const sinA = Math.sin(a);
+        const topDip = Math.exp(-Math.pow(this._angleDiff(a, -Math.PI * 0.5) / 0.32, 2)) * 0.14;
+        const bottomTip = Math.exp(-Math.pow(this._angleDiff(a, Math.PI * 0.5) / 0.38, 2)) * 0.1;
+        r = R * (0.98 - topDip + bottomTip + 0.04 * Math.cos(2 * a));
+      } else if (shape === 'obsidian') {
+        // 暗黑八角圆润宝石
+        const oct = 1 + 0.06 * Math.cos(8 * a + Math.PI / 8);
+        r = R * 0.97 * oct;
+      }
+
+      const x = this.cx + Math.cos(a) * r + ox;
+      const y = this.cy + Math.sin(a) * r + oy;
+      this.points.push({ angle: a, restX: x, restY: y, x, y, vx: 0, vy: 0 });
+    }
+  }
+
+  // 构建覆盖表面的不规则脆壳区块
+  _buildShellTiles(shape, maxHp) {
+    this.tiles = [];
+    const R = this.baseRadius;
+    const isDonut = shape === 'donut';
+
+    // 同心环划分脆壳块：中心 + 内环 + 外环
+    const rings = isDonut
+      ? [
+          { rMin: 0.36, rMax: 0.66, count: 10 },
+          { rMin: 0.64, rMax: 0.99, count: 14 }
+        ]
+      : [
+          { rMin: 0, rMax: 0.32, count: 4 },
+          { rMin: 0.3, rMax: 0.65, count: 9 },
+          { rMin: 0.63, rMax: 1.0, count: 13 }
+        ];
+
+    let id = 0;
+    rings.forEach((ring, ringIdx) => {
+      const step = (Math.PI * 2) / ring.count;
+      const angleOffset = ringIdx * 0.37;
+
+      for (let i = 0; i < ring.count; i++) {
+        const a0 = i * step + angleOffset;
+        const a1 = (i + 1) * step + angleOffset;
+        const aMid = (a0 + a1) / 2;
+        const rMid = ((ring.rMin + ring.rMax) / 2) * R;
+
+        // 构造带轻微不规则感的多边形（相对中心坐标）
+        const poly = [];
+        const jitter = (seed) => (Math.sin(seed * 12.9898) * 0.5) * 0.08;
+        const rIn0 = ring.rMin * R * (1 + jitter(id + 1));
+        const rIn1 = ring.rMin * R * (1 + jitter(id + 2));
+        const rOut0 = ring.rMax * R * (1 + jitter(id + 3));
+        const rOut1 = ring.rMax * R * (1 + jitter(id + 4));
+
+        if (ring.rMin === 0) {
+          poly.push({ x: 0, y: 0 });
+          poly.push({ x: Math.cos(a0) * rOut0, y: Math.sin(a0) * rOut0 });
+          poly.push({ x: Math.cos(aMid) * (rOut0 * 1.03), y: Math.sin(aMid) * (rOut0 * 1.03) });
+          poly.push({ x: Math.cos(a1) * rOut1, y: Math.sin(a1) * rOut1 });
+        } else {
+          poly.push({ x: Math.cos(a0) * rIn0, y: Math.sin(a0) * rIn0 });
+          poly.push({ x: Math.cos(a0) * rOut0, y: Math.sin(a0) * rOut0 });
+          poly.push({ x: Math.cos(aMid) * ((rOut0 + rOut1) * 0.52), y: Math.sin(aMid) * ((rOut0 + rOut1) * 0.52) });
+          poly.push({ x: Math.cos(a1) * rOut1, y: Math.sin(a1) * rOut1 });
+          poly.push({ x: Math.cos(a1) * rIn1, y: Math.sin(a1) * rIn1 });
+        }
+
+        const cx = Math.cos(aMid) * rMid;
+        const cy = Math.sin(aMid) * rMid;
+
+        // 为每块预生成 3 条分叉裂纹折线（相对区块中心）
+        const cracks = [];
+        for (let c = 0; c < 3; c++) {
+          const ca = (c / 3) * Math.PI * 2 + (id % 5) * 0.4;
+          const len1 = R * 0.12;
+          const len2 = R * 0.24;
+          const midA = ca + (c % 2 === 0 ? 0.35 : -0.35);
+          cracks.push([
+            { x: cx, y: cy },
+            { x: cx + Math.cos(ca) * len1, y: cy + Math.sin(ca) * len1 },
+            { x: cx + Math.cos(midA) * len2, y: cy + Math.sin(midA) * len2 }
+          ]);
+        }
+
+        this.tiles.push({
+          id: id++,
+          cx,
+          cy,
+          poly,
+          cracks,
+          hp: maxHp,
+          maxHp,
+          broken: false,
+          hitFlash: 0,
+          shade: ((id * 17) % 10 - 5) * 0.008 // 每块极细微光泽差异
+        });
+      }
+    });
+  }
+
+  // 表面装饰物（糖针、草莓碎、金箔、抹茶粉等）
+  _buildSprinkles(squishy) {
+    this.sprinkles = [];
+    const R = this.baseRadius * 0.78;
+    const isDonut = squishy.shape === 'donut';
+    const count = 26;
+    const colors = squishy.shell.shardColors;
+
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + (i % 3) * 0.21;
+      const distRatio = isDonut ? 0.46 + ((i * 37) % 45) / 100 : 0.14 + ((i * 29) % 75) / 100;
+      const r = R * distRatio;
+      this.sprinkles.push({
+        rx: Math.cos(a) * r,
+        ry: Math.sin(a) * r,
+        rot: ((i * 53) % 314) / 100,
+        size: 3 + (i % 4),
+        color: colors[i % colors.length]
+      });
+    }
+  }
+
+  _hitShellAt(x, y, hitRadius, isTap) {
+    if (!this.squishy || this.recoatProgress < 0.85) return;
+
+    const lx = (x - this.cx) / this.scaleX;
+    const ly = (y - this.cy) / this.scaleY;
+
+    let crackedAny = false;
+    let shatteredAny = false;
+    let brokenThisHit = 0;
+
+    for (let i = 0; i < this.tiles.length; i++) {
+      const tile = this.tiles[i];
+      if (tile.broken) continue;
+
+      const d = Math.hypot(tile.cx - lx, tile.cy - ly);
+      if (d <= hitRadius) {
+        tile.hp -= 1;
+        tile.hitFlash = 1;
+
+        if (tile.hp <= 0) {
+          tile.broken = true;
+          shatteredAny = true;
+          brokenThisHit++;
+          this._spawnShards(this.cx + tile.cx * this.scaleX, this.cy + tile.cy * this.scaleY, 6);
+        } else {
+          crackedAny = true;
+          this._spawnShards(x, y, 2);
+        }
+
+        // 单次触发最多伤及 2 块，保持节奏感与连捏爽感
+        if (brokenThisHit >= 2 || (!isTap && (crackedAny || shatteredAny))) {
+          break;
+        }
+      }
+    }
+
+    if (shatteredAny) {
+      this.onShatter(this.squishy.soundStyle);
+      this._spawnPopText(x, y - 16, POP_WORDS[Math.floor(Math.random() * POP_WORDS.length)]);
+      this._emitProgress();
+      this._checkAllBroken();
+    } else if (crackedAny) {
+      this.onCrack(this.squishy.soundStyle);
+      this._spawnPopText(x, y - 12, '咔嚓');
+      this._emitProgress();
+    } else {
+      // 已经捏到软芯，触发软泥揉捏反馈
+      this.onSquish();
+    }
+  }
+
+  _checkAllBroken() {
+    if (this.allBrokenTriggered) return;
+    const remain = this.tiles.filter((t) => !t.broken).length;
+    if (remain === 0) {
+      this.allBrokenTriggered = true;
+      // 庆祝彩片爆发
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        this._spawnShards(this.cx + Math.cos(a) * 30, this.cy + Math.sin(a) * 30, 1);
+      }
+      this._spawnPopText(this.cx, this.cy - 20, '完美捏碎!');
+      this.onAllBroken();
+    }
+  }
+
+  _emitProgress() {
+    const total = this.tiles.length || 1;
+    const intact = this.tiles.filter((t) => !t.broken).length;
+    const percent = Math.round((intact / total) * 100);
+    this.onProgressChange(percent, total - intact, total);
+  }
+
+  _spawnShards(x, y, count) {
+    if (!this.squishy) return;
+    const colors = this.squishy.shell.shardColors;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 75 + Math.random() * 190;
+      const size = 5 + Math.random() * 11;
+      // 生成随机 4 边形碎片
+      const verts = [];
+      for (let v = 0; v < 4; v++) {
+        const va = (v / 4) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const vr = size * (0.65 + Math.random() * 0.5);
+        verts.push({ x: Math.cos(va) * vr, y: Math.sin(va) * vr });
+      }
+
+      this.shards.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 90,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 12,
+        alpha: 1,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        verts
+      });
+    }
+    if (this.shards.length > 90) {
+      this.shards.splice(0, this.shards.length - 90);
+    }
+  }
+
+  _spawnPopText(x, y, text) {
+    this.popTexts.push({
+      x: x + (Math.random() - 0.5) * 24,
+      y,
+      text,
+      vy: -55,
+      alpha: 1,
+      scale: 0.7
+    });
+    if (this.popTexts.length > 10) {
+      this.popTexts.shift();
+    }
+  }
+
+  _applyDeformImpulse(px, py, strength) {
+    const influence = this.baseRadius * 1.15;
+    for (let i = 0; i < this.points.length; i++) {
+      const p = this.points[i];
+      const dx = p.x - px;
+      const dy = p.y - py;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < influence) {
+        const factor = Math.pow(1 - dist / influence, 1.5);
+        const toCenterX = this.cx - p.x;
+        const toCenterY = this.cy - p.y;
+        const cLen = Math.hypot(toCenterX, toCenterY) || 1;
+        p.vx += ((dx / dist) * 0.85 - (toCenterX / cLen) * 0.35) * strength * 14 * factor;
+        p.vy += ((dy / dist) * 0.85 - (toCenterY / cLen) * 0.35) * strength * 14 * factor;
+      }
+    }
+  }
+
+  _applyDragForce(px, py, mvx, mvy) {
+    const influence = this.baseRadius * 1.25;
+    for (let i = 0; i < this.points.length; i++) {
+      const p = this.points[i];
+      const dist = Math.hypot(p.x - px, p.y - py);
+      if (dist < influence) {
+        const factor = Math.pow(1 - dist / influence, 1.5);
+        p.vx += mvx * 7.5 * factor;
+        p.vy += mvy * 7.5 * factor;
+      }
+    }
+  }
+
+  _isPointInside(x, y, scalePad = 1.0) {
+    const dx = x - this.cx;
+    const dy = y - this.cy;
+    return Math.hypot(dx, dy) <= this.baseRadius * 1.12 * scalePad;
+  }
+
+  _angleDiff(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  _update(dt) {
+    // 1. 稳定边界弹簧回弹物理（帧率无关阻尼 + 位移限幅，杜绝过冲/尖角）
+    const step = Math.min(dt, 0.02);
+    const stiffness = 190;
+    const neighborStiffness = 45;
+    const damping = Math.pow(0.06, step);
+    const maxOffset = this.baseRadius * 0.24;
+    const n = this.points.length;
+
+    for (let i = 0; i < n; i++) {
+      const p = this.points[i];
+      const breath = Math.sin(this.elapsed * 2.2 + i * 0.25) * 1.1;
+      const targetX = p.restX + Math.cos(p.angle) * breath;
+      const targetY = p.restY + Math.sin(p.angle) * breath;
+
+      let fx = (targetX - p.x) * stiffness;
+      let fy = (targetY - p.y) * stiffness;
+
+      if (this.pointer.active) {
+        const dx = p.x - this.pointer.x;
+        const dy = p.y - this.pointer.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const rad = this.baseRadius * 0.9;
+        if (dist < rad) {
+          const push = (1 - dist / rad) * 1600;
+          fx += (dx / dist) * push;
+          fy += (dy / dist) * push;
+        }
+      }
+
+      const prev = this.points[(i - 1 + n) % n];
+      const next = this.points[(i + 1) % n];
+      fx += ((prev.x + next.x) * 0.5 - p.x) * neighborStiffness;
+      fy += ((prev.y + next.y) * 0.5 - p.y) * neighborStiffness;
+
+      p.vx = (p.vx + fx * step) * damping;
+      p.vy = (p.vy + fy * step) * damping;
+      p.x += p.vx * step;
+      p.y += p.vy * step;
+
+      // 平滑限幅，防止任意异常拖动拉爆轮廓
+      const ox = p.x - p.restX;
+      const oy = p.y - p.restY;
+      const od = Math.hypot(ox, oy);
+      if (od > maxOffset) {
+        const ratio = maxOffset / od;
+        p.x = p.restX + ox * ratio;
+        p.y = p.restY + oy * ratio;
+        p.vx *= 0.4;
+        p.vy *= 0.4;
+      }
+    }
+
+    // 2. 整体 Q 弹缩放（稳定阻尼 + 限幅）
+    const targetSX = this.pointer.active ? 1.045 : 1.0;
+    const targetSY = this.pointer.active ? 0.955 : 1.0;
+    const scaleDamp = Math.pow(0.03, step);
+    this.scaleVx = (this.scaleVx + (targetSX - this.scaleX) * 260 * step) * scaleDamp;
+    this.scaleVy = (this.scaleVy + (targetSY - this.scaleY) * 260 * step) * scaleDamp;
+    this.scaleX = Math.max(0.86, Math.min(1.14, this.scaleX + this.scaleVx * step));
+    this.scaleY = Math.max(0.86, Math.min(1.14, this.scaleY + this.scaleVy * step));
+
+    // 3. 重新裹脆皮 & 高光动画
+    if (this.recoatProgress < 1) {
+      this.recoatProgress = Math.min(1, this.recoatProgress + dt * 2.4);
+    }
+    if (this.shineProgress >= 0) {
+      this.shineProgress += dt * 1.9;
+      if (this.shineProgress > 1.4) this.shineProgress = -1;
+    }
+
+    // 4. 区块受击闪光衰减
+    for (let i = 0; i < this.tiles.length; i++) {
+      if (this.tiles[i].hitFlash > 0) {
+        this.tiles[i].hitFlash = Math.max(0, this.tiles[i].hitFlash - dt * 5);
+      }
+    }
+
+    // 5. 脆壳碎片粒子物理
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const s = this.shards[i];
+      s.vy += 560 * dt; // 重力
+      s.vx *= 0.985;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.rot += s.vrot * dt;
+      s.alpha -= dt * 1.15;
+      if (s.alpha <= 0) {
+        this.shards.splice(i, 1);
+      }
+    }
+
+    // 6. 涟漪动画
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const rp = this.ripples[i];
+      rp.r += (rp.maxR - rp.r) * dt * 9;
+      rp.alpha -= dt * 2.1;
+      if (rp.alpha <= 0) this.ripples.splice(i, 1);
+    }
+
+    // 7. 漂浮解压文字
+    for (let i = this.popTexts.length - 1; i >= 0; i--) {
+      const pt = this.popTexts[i];
+      pt.y += pt.vy * dt;
+      pt.vy *= 0.94;
+      pt.scale += (1.08 - pt.scale) * dt * 10;
+      pt.alpha -= dt * 1.4;
+      if (pt.alpha <= 0) this.popTexts.splice(i, 1);
+    }
+  }
+
+  _traceBodyPath(ctx) {
+    const pts = this.points;
+    if (pts.length < 3) return;
+    ctx.beginPath();
+    const len = pts.length;
+    const firstMidX = (pts[len - 1].x + pts[0].x) / 2;
+    const firstMidY = (pts[len - 1].y + pts[0].y) / 2;
+    ctx.moveTo(firstMidX, firstMidY);
+    for (let i = 0; i < len; i++) {
+      const curr = pts[i];
+      const next = pts[(i + 1) % len];
+      const midX = (curr.x + next.x) / 2;
+      const midY = (curr.y + next.y) / 2;
+      ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+    }
+    ctx.closePath();
+  }
+
+  _render() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.width, this.height);
+    if (!this.squishy || this.points.length === 0) return;
+
+    const { core, shell, shape, theme } = this.squishy;
+    const R = this.baseRadius;
+
+    // 1. 底部柔和投影
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(
+      this.cx,
+      this.cy + R * 0.96,
+      R * 0.82 * this.scaleX,
+      R * 0.2,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fillStyle = theme.darkMode ? 'rgba(0, 0, 0, 0.48)' : 'rgba(60, 35, 45, 0.12)';
+    ctx.fill();
+    ctx.restore();
+
+    // 2. 捏捏主体（包含软芯 + 脆壳层，应用整体弹性缩放）
+    ctx.save();
+    ctx.translate(this.cx, this.cy);
+    ctx.scale(this.scaleX, this.scaleY);
+    ctx.translate(-this.cx, -this.cy);
+
+    // 2.1 绘制水润软芯
+    ctx.save();
+    this._traceBodyPath(ctx);
+    const coreGrad = ctx.createRadialGradient(
+      this.cx - R * 0.25,
+      this.cy - R * 0.28,
+      R * 0.1,
+      this.cx,
+      this.cy,
+      R * 1.15
+    );
+    coreGrad.addColorStop(0, core.innerColor);
+    coreGrad.addColorStop(1, core.outerColor);
+    ctx.fillStyle = coreGrad;
+    ctx.fill();
+
+    // 裁剪内部区域绘制软芯细节 + 脆壳区块
+    ctx.clip();
+
+    // 专属软芯装饰（如猫爪肉垫）
+    if (shape === 'paw') {
+      this._drawPawPads(ctx, core.padColor);
+    }
+
+    // 软芯水润高光
+    ctx.beginPath();
+    ctx.ellipse(this.cx - R * 0.3, this.cy - R * 0.34, R * 0.36, R * 0.17, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = core.glossColor;
+    ctx.fill();
+
+    // 按压指尖凹陷柔和阴影
+    if (this.pointer.active) {
+      const indentGrad = ctx.createRadialGradient(
+        this.pointer.x,
+        this.pointer.y,
+        4,
+        this.pointer.x,
+        this.pointer.y,
+        52
+      );
+      indentGrad.addColorStop(0, 'rgba(0, 0, 0, 0.18)');
+      indentGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = indentGrad;
+      ctx.beginPath();
+      ctx.arc(this.pointer.x, this.pointer.y, 52, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2.2 绘制未碎裂的脆壳层（带重新裹脆皮从上而下的流幕裁剪）
+    ctx.save();
+    if (this.recoatProgress < 1) {
+      const topY = this.cy - R * 1.3;
+      const curH = R * 2.6 * this.recoatProgress;
+      ctx.beginPath();
+      ctx.rect(this.cx - R * 1.4, topY, R * 2.8, curH);
+      ctx.clip();
+    }
+
+    const shellGrad = ctx.createRadialGradient(
+      this.cx - R * 0.25,
+      this.cy - R * 0.32,
+      R * 0.08,
+      this.cx,
+      this.cy,
+      R * 1.15
+    );
+    shellGrad.addColorStop(0, shell.baseColor);
+    shellGrad.addColorStop(1, shell.edgeColor);
+
+    ctx.globalAlpha = shell.opacity;
+    for (let i = 0; i < this.tiles.length; i++) {
+      const tile = this.tiles[i];
+      if (tile.broken) continue;
+
+      ctx.beginPath();
+      tile.poly.forEach((pt, idx) => {
+        const vx = this.cx + pt.x;
+        const vy = this.cy + pt.y;
+        if (idx === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      });
+      ctx.closePath();
+
+      ctx.fillStyle = shellGrad;
+      ctx.fill();
+
+      // 区块边缘微弱接缝，营造真实糖壳/巧壳厚度感
+      ctx.strokeStyle = tile.hitFlash > 0 ? shell.crackLight : 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = tile.hitFlash > 0 ? 1.8 : 0.6;
+      ctx.stroke();
+
+      // 如果血量受损，绘制立体裂纹（暗纹 + 亮边）
+      const damage = tile.maxHp - tile.hp;
+      if (damage > 0) {
+        const crackCount = Math.min(tile.cracks.length, damage + 1);
+        for (let c = 0; c < crackCount; c++) {
+          const line = tile.cracks[c];
+          // 暗裂痕
+          ctx.beginPath();
+          ctx.moveTo(this.cx + line[0].x, this.cy + line[0].y);
+          ctx.lineTo(this.cx + line[1].x, this.cy + line[1].y);
+          ctx.lineTo(this.cx + line[2].x, this.cy + line[2].y);
+          ctx.strokeStyle = shell.crackDark;
+          ctx.lineWidth = 2.1;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // 旁边一条细高光，立体感拉满
+          ctx.beginPath();
+          ctx.moveTo(this.cx + line[0].x + 1.1, this.cy + line[0].y + 1.1);
+          ctx.lineTo(this.cx + line[1].x + 1.1, this.cy + line[1].y + 1.1);
+          ctx.lineTo(this.cx + line[2].x + 1.1, this.cy + line[2].y + 1.1);
+          ctx.strokeStyle = shell.crackLight;
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 脆壳表面装饰点（仅绘制在尚未碎裂的区块上）
+    this._drawSprinkles(ctx);
+
+    // 脆壳表层通透玻璃高光
+    ctx.globalAlpha = 0.52;
+    ctx.beginPath();
+    ctx.ellipse(this.cx - R * 0.34, this.cy - R * 0.36, R * 0.28, R * 0.11, -0.58, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(this.cx - R * 0.56, this.cy - R * 0.14, R * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 重新裹脆皮时的斜向流光扫过
+    if (this.shineProgress >= 0 && this.shineProgress <= 1.2) {
+      const sx = this.cx - R * 1.5 + R * 3.0 * this.shineProgress;
+      ctx.globalAlpha = 0.38;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(sx - 24, this.cy - R * 1.3);
+      ctx.lineTo(sx + 18, this.cy - R * 1.3);
+      ctx.lineTo(sx - 30, this.cy + R * 1.3);
+      ctx.lineTo(sx - 72, this.cy + R * 1.3);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore(); // 结束脆壳层
+    ctx.restore(); // 结束主体 clip
+
+    // 2.3 甜甜圈中心真实镂空洞
+    if (shape === 'donut') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(this.cx, this.cy, R * 0.31, 0, Math.PI * 2);
+      ctx.fillStyle = theme.bgBottom;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(75, 40, 26, 0.22)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 外轮廓柔和描边
+    ctx.save();
+    this._traceBodyPath(ctx);
+    ctx.strokeStyle = theme.darkMode ? 'rgba(245, 196, 81, 0.35)' : 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore(); // 结束整体缩放
+
+    // 3. 按压涟漪
+    for (let i = 0; i < this.ripples.length; i++) {
+      const rp = this.ripples[i];
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.strokeStyle = theme.accent;
+      ctx.globalAlpha = Math.max(0, rp.alpha * 0.55);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. 飞溅的脆皮碎片粒子
+    for (let i = 0; i < this.shards.length; i++) {
+      const s = this.shards[i];
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.rot);
+      ctx.globalAlpha = Math.max(0, s.alpha);
+      ctx.beginPath();
+      s.verts.forEach((v, idx) => {
+        if (idx === 0) ctx.moveTo(v.x, v.y);
+        else ctx.lineTo(v.x, v.y);
+      });
+      ctx.closePath();
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. 解压弹跳文字
+    for (let i = 0; i < this.popTexts.length; i++) {
+      const pt = this.popTexts[i];
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.scale(pt.scale, pt.scale);
+      ctx.globalAlpha = Math.max(0, pt.alpha);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = theme.darkMode ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.92)';
+      ctx.strokeText(pt.text, 0, 0);
+      ctx.fillStyle = theme.accent;
+      ctx.fillText(pt.text, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  _drawPawPads(ctx, padColor) {
+    const R = this.baseRadius;
+    ctx.save();
+    ctx.fillStyle = padColor;
+    // 大掌心肉垫
+    ctx.beginPath();
+    ctx.ellipse(this.cx, this.cy + R * 0.22, R * 0.34, R * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 三个小脚趾肉垫
+    const toes = [
+      { x: -0.34, y: -0.26, r: 0.14 },
+      { x: 0, y: -0.38, r: 0.15 },
+      { x: 0.34, y: -0.26, r: 0.14 }
+    ];
+    toes.forEach((t) => {
+      ctx.beginPath();
+      ctx.arc(this.cx + R * t.x, this.cy + R * t.y, R * t.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  _drawSprinkles(ctx) {
+    const type = this.squishy.shell.sprinkleType;
+    ctx.save();
+    for (let i = 0; i < this.sprinkles.length; i++) {
+      const sp = this.sprinkles[i];
+      // 找到离它最近的区块，如果已碎则不绘制该装饰
+      let nearestBroken = false;
+      let minD = 9999;
+      for (let t = 0; t < this.tiles.length; t++) {
+        const d = Math.hypot(this.tiles[t].cx - sp.rx, this.tiles[t].cy - sp.ry);
+        if (d < minD) {
+          minD = d;
+          nearestBroken = this.tiles[t].broken;
+        }
+      }
+      if (nearestBroken) continue;
+
+      ctx.save();
+      ctx.translate(this.cx + sp.rx, this.cy + sp.ry);
+      ctx.rotate(sp.rot);
+      ctx.fillStyle = sp.color;
+      if (type === 'rainbow') {
+        // 细长彩糖针
+        ctx.fillRect(-sp.size * 1.4, -1.6, sp.size * 2.8, 3.2);
+      } else if (type === 'gold' || type === 'ice') {
+        // 菱形星芒/冰晶闪片
+        ctx.beginPath();
+        ctx.moveTo(0, -sp.size);
+        ctx.lineTo(sp.size * 0.7, 0);
+        ctx.lineTo(0, sp.size);
+        ctx.lineTo(-sp.size * 0.7, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // 冻干碎粒/抹茶粉/珠光糖珠
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.size * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+}
+
+module.exports = SquishyEngine;

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>脆皮捏捏模拟器 - 本地实时预览</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #14161f;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .phone-frame {
+      width: min(390px, calc(100vw - 24px));
+      height: min(740px, calc(100vh - 28px));
+      border-radius: 38px;
+      overflow: hidden;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), 0 0 0 8px #252836;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: background 0.45s ease;
+    }
+    .top-bar { padding: 26px 18px 8px; z-index: 10; }
+    .title-row { display: flex; align-items: center; gap: 8px; }
+    .squishy-name { font-size: 21px; font-weight: 700; }
+    .squishy-tag { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+    .squishy-desc { margin-top: 4px; font-size: 12px; opacity: 0.88; }
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.74);
+      font-size: 12px;
+    }
+    .is-dark .stat-pill, .is-dark .icon-btn, .is-dark .thickness-bar {
+      background: rgba(255,255,255,0.12);
+    }
+    .stat-val { font-weight: 700; font-size: 13px; }
+    .icon-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.74);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn.muted { opacity: 0.45; }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 5px;
+    }
+    .progress-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.6);
+      overflow: hidden;
+    }
+    .is-dark .progress-track { background: rgba(255,255,255,0.14); }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width 0.18s ease-out; }
+    .stage-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; }
+    .hint-bubble {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 7px 16px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.9);
+      color: #444;
+      font-size: 12px;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    }
+    .is-dark .hint-bubble { background: rgba(30,30,48,0.92); color: #eee; }
+    .bottom-panel { padding: 8px 18px 22px; z-index: 10; }
+    .thickness-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px 6px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.72);
+      margin-bottom: 12px;
+      font-size: 12px;
+    }
+    .thickness-tabs { display: flex; gap: 6px; }
+    .thickness-tab {
+      padding: 5px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-weight: 600;
+      opacity: 0.72;
+    }
+    .thickness-tab.selected { opacity: 1; color: #fff; }
+    .action-row { display: flex; gap: 10px; }
+    .btn-recoat, .btn-picker {
+      height: 48px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .btn-recoat:active, .btn-picker:active { transform: scale(0.96); }
+    .btn-recoat { flex: 1.3; color: #fff; box-shadow: 0 8px 20px rgba(0,0,0,0.14); }
+    .btn-picker { flex: 1; background: rgba(255,255,255,0.86); }
+    .is-dark .btn-picker { background: rgba(255,255,255,0.15); color: #f8f6f0; }
+
+    /* 抽屉 */
+    .drawer-mask {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.42);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 90;
+    }
+    .drawer-mask.show { opacity: 1; pointer-events: auto; }
+    .drawer-sheet {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 75%;
+      background: #fff;
+      color: #2b2b2b;
+      border-radius: 24px 24px 0 0;
+      transform: translateY(105%);
+      transition: transform 0.28s cubic-bezier(0.22,1,0.36,1);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer-sheet.sheet-dark { background: #1b1b2a; color: #f5f3ee; }
+    .drawer-sheet.show { transform: translateY(0); }
+    .drawer-header {
+      padding: 18px 20px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .drawer-title { font-size: 17px; font-weight: 700; }
+    .drawer-sub { font-size: 12px; opacity: 0.6; margin-top: 2px; }
+    .drawer-close {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: rgba(128,128,128,0.16);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .drawer-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 14px 18px;
+    }
+    .squishy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .squishy-card {
+      border-radius: 16px;
+      overflow: hidden;
+      background: #f6f6f9;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .sheet-dark .squishy-card { background: #26263a; }
+    .card-preview {
+      height: 86px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .preview-orb {
+      width: 52px; height: 52px; border-radius: 50%;
+      position: relative; overflow: hidden;
+      border: 2px solid rgba(255,255,255,0.75);
+    }
+    .preview-core-peek {
+      position: absolute; right: -6px; bottom: -6px;
+      width: 26px; height: 26px; border-radius: 50%;
+    }
+    .card-tag {
+      position: absolute; top: 6px; right: 6px;
+      font-size: 10px; font-weight: 600;
+      padding: 2px 7px; border-radius: 999px;
+    }
+    .card-info { padding: 8px 10px 10px; }
+    .card-name { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+    .card-desc { font-size: 11px; opacity: 0.65; line-height: 1.35; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame" id="phoneFrame">
+    <div class="top-bar">
+      <div class="title-row">
+        <span class="squishy-name" id="sqName"></span>
+        <span class="squishy-tag" id="sqTag"></span>
+      </div>
+      <div class="squishy-desc" id="sqDesc"></div>
+
+      <div class="hud-row">
+        <div class="stat-pill">
+          <span>今日咔嚓</span>
+          <span class="stat-val" id="todayCracks">0</span>
+          <span style="opacity:0.25">|</span>
+          <span>已捏完</span>
+          <span class="stat-val" id="totalCompleted">0</span>
+        </div>
+        <div class="icon-btn" id="soundBtn">🔊 音效</div>
+      </div>
+
+      <div class="progress-meta">
+        <span id="progressLabel">脆壳完整度</span>
+        <span id="progressPct" style="font-weight:700">100%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width:100%"></div>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="squishyCanvas"></canvas>
+      <div class="hint-bubble" id="hintBubble">👆 用鼠标点击或按住拖动，把脆壳捏碎吧</div>
+    </div>
+
+    <div class="bottom-panel">
+      <div class="thickness-bar">
+        <span style="font-weight:600">脆皮厚度</span>
+        <div class="thickness-tabs" id="thicknessTabs"></div>
+      </div>
+      <div class="action-row">
+        <div class="btn-recoat" id="recoatBtn">✨ 重新裹脆皮</div>
+        <div class="btn-picker" id="pickerBtn">🎨 换款式 (8)</div>
+      </div>
+    </div>
+
+    <div class="drawer-mask" id="drawerMask"></div>
+    <div class="drawer-sheet" id="drawerSheet">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title">选择脆皮捏捏款式</div>
+          <div class="drawer-sub">共 8 种风味与质感，随时切换</div>
+        </div>
+        <div class="drawer-close" id="drawerClose">✕</div>
+      </div>
+      <div class="drawer-scroll">
+        <div class="squishy-grid" id="squishyGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 复用微信小程序原始数据与引擎文件 -->
+  <script>window.module = { exports: {} };</script>
+  <script src="/data/squishies.js"></script>
+  <script>window.__SQUISHY_DATA__ = window.module.exports; window.module = { exports: {} };</script>
+  <script src="/utils/squishyEngine.js"></script>
+  <script>
+  (function () {
+    const EngineClass = window.module.exports;
+    const squishyList = window.__SQUISHY_DATA__.SQUISHY_LIST;
+    const thicknessModes = window.__SQUISHY_DATA__.THICKNESS_MODES;
+
+    // 浏览器音频池
+    let soundEnabled = true;
+    const audioFiles = {
+      crack1: '/assets/audio/crack_1.wav',
+      crack2: '/assets/audio/crack_2.wav',
+      crack3: '/assets/audio/crack_3.wav',
+      shatter: '/assets/audio/shatter.wav',
+      squish: '/assets/audio/squish.wav',
+      recoat: '/assets/audio/recoat.wav'
+    };
+    let lastCrackTime = 0;
+    let lastSquishTime = 0;
+
+    function playSound(key, vol = 0.85) {
+      if (!soundEnabled) return;
+      const a = new Audio(audioFiles[key]);
+      a.volume = vol;
+      a.play().catch(() => {});
+    }
+
+    let currentSquishy = squishyList[0];
+    let currentThicknessId = 'normal';
+    let todayCracks = 0;
+    let totalCompleted = 0;
+
+    const frame = document.getElementById('phoneFrame');
+    const canvas = document.getElementById('squishyCanvas');
+    const hintBubble = document.getElementById('hintBubble');
+    const progressFill = document.getElementById('progressFill');
+    const progressPct = document.getElementById('progressPct');
+    const drawerMask = document.getElementById('drawerMask');
+    const drawerSheet = document.getElementById('drawerSheet');
+
+    // 给 Canvas 挂载微信小程序同名 RAF 接口
+    canvas.requestAnimationFrame = window.requestAnimationFrame.bind(window);
+    canvas.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
+
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 2, 3);
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const engine = new EngineClass(canvas, ctx, rect.width, rect.height, {
+      onCrack(style) {
+        const now = Date.now();
+        if (now - lastCrackTime > 45) {
+          lastCrackTime = now;
+          playSound(style === 'ice' ? 'crack3' : (Math.random() < 0.5 ? 'crack1' : 'crack2'), 0.88);
+        }
+        todayCracks++;
+        document.getElementById('todayCracks').textContent = todayCracks;
+      },
+      onShatter() {
+        playSound('shatter', 0.92);
+        todayCracks++;
+        document.getElementById('todayCracks').textContent = todayCracks;
+      },
+      onSquish() {
+        const now = Date.now();
+        if (now - lastSquishTime > 140) {
+          lastSquishTime = now;
+          playSound('squish', 0.55);
+        }
+      },
+      onProgressChange(pct) {
+        progressPct.textContent = pct + '%';
+        progressFill.style.width = pct + '%';
+        if (pct === 0) {
+          hintBubble.textContent = '✨ 脆壳已全部捏碎！点击下方「重新裹脆皮」继续';
+          hintBubble.style.display = 'block';
+        }
+      },
+      onAllBroken() {
+        totalCompleted++;
+        document.getElementById('totalCompleted').textContent = totalCompleted;
+      }
+    });
+
+    function getHp(id) {
+      return (thicknessModes.find(m => m.id === id) || thicknessModes[1]).hp;
+    }
+
+    function applyTheme(sq) {
+      currentSquishy = sq;
+      const t = sq.theme;
+      frame.classList.toggle('is-dark', !!t.darkMode);
+      drawerSheet.classList.toggle('sheet-dark', !!t.darkMode);
+      frame.style.background = `linear-gradient(180deg, ${t.bgTop} 0%, ${t.bgBottom} 100%)`;
+      frame.style.color = t.textColor;
+
+      document.getElementById('sqName').textContent = sq.name;
+      const tag = document.getElementById('sqTag');
+      tag.textContent = sq.tag;
+      tag.style.background = t.accent + '22';
+      tag.style.color = t.accent;
+      document.getElementById('sqDesc').textContent = sq.desc;
+      document.getElementById('sqDesc').style.color = t.subTextColor;
+      document.getElementById('todayCracks').style.color = t.accent;
+      document.getElementById('totalCompleted').style.color = t.accent;
+      progressPct.style.color = t.accent;
+      progressFill.style.background = `linear-gradient(90deg, ${t.accent}, ${t.accentDark})`;
+      document.getElementById('recoatBtn').style.background = `linear-gradient(135deg, ${t.accent}, ${t.accentDark})`;
+
+      renderThicknessTabs();
+      renderGrid();
+    }
+
+    function renderThicknessTabs() {
+      const box = document.getElementById('thicknessTabs');
+      box.innerHTML = '';
+      thicknessModes.forEach(m => {
+        const el = document.createElement('div');
+        el.className = 'thickness-tab' + (m.id === currentThicknessId ? ' selected' : '');
+        el.textContent = m.label;
+        if (m.id === currentThicknessId) el.style.background = currentSquishy.theme.accent;
+        el.onclick = () => {
+          currentThicknessId = m.id;
+          playSound('recoat', 0.7);
+          engine.setThickness(getHp(m.id));
+          hintBubble.style.display = 'none';
+          renderThicknessTabs();
+        };
+        box.appendChild(el);
+      });
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('squishyGrid');
+      grid.innerHTML = '';
+      squishyList.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'squishy-card';
+        card.style.borderColor = item.id === currentSquishy.id ? item.theme.accent : 'transparent';
+        card.innerHTML = `
+          <div class="card-preview" style="background:linear-gradient(135deg,${item.theme.bgTop},${item.theme.bgBottom})">
+            <div class="preview-orb" style="background:radial-gradient(circle at 35% 30%,${item.shell.baseColor} 0%,${item.shell.edgeColor} 75%)">
+              <div class="preview-core-peek" style="background:${item.core.innerColor}"></div>
+            </div>
+            <span class="card-tag" style="color:${item.theme.accent};background:${item.theme.accent}1A">${item.tag}</span>
+          </div>
+          <div class="card-info">
+            <div class="card-name">${item.name}</div>
+            <div class="card-desc">${item.desc}</div>
+          </div>`;
+        card.onclick = () => {
+          applyTheme(item);
+          playSound('recoat', 0.75);
+          engine.setSquishy(item, getHp(currentThicknessId));
+          hintBubble.style.display = 'none';
+          closeDrawer();
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    // 指针事件（同时支持鼠标与触屏）
+    function getPos(e) {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      hintBubble.style.display = 'none';
+      const p = getPos(e);
+      engine.handleTouchStart(p.x, p.y);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.buttons === 0) return;
+      const p = getPos(e);
+      engine.handleTouchMove(p.x, p.y);
+    });
+    canvas.addEventListener('pointerup', () => engine.handleTouchEnd());
+    canvas.addEventListener('pointercancel', () => engine.handleTouchEnd());
+
+    document.getElementById('recoatBtn').onclick = () => {
+      playSound('recoat', 0.8);
+      hintBubble.style.display = 'none';
+      engine.recoat(true);
+    };
+    document.getElementById('soundBtn').onclick = (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.textContent = soundEnabled ? '🔊 音效' : '🔇 静音';
+      e.target.classList.toggle('muted', !soundEnabled);
+    };
+    function openDrawer() { drawerMask.classList.add('show'); drawerSheet.classList.add('show'); }
+    function closeDrawer() { drawerMask.classList.remove('show'); drawerSheet.classList.remove('show'); }
+    document.getElementById('pickerBtn').onclick = openDrawer;
+    drawerMask.onclick = closeDrawer;
+    document.getElementById('drawerClose').onclick = closeDrawer;
+
+    applyTheme(currentSquishy);
+    engine.setSquishy(currentSquishy, getHp(currentThicknessId));
+    engine.start();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+/**
+ * 8 款多风格脆皮捏捏预设配置
+ * 涵盖甜品、萌物、马卡龙、冰壳、日系、烘焙、暗黑等风格，全部开放自由切换
+ */
+const SQUISHY_LIST = [
+  {
+    id: 'strawberry_paw',
+    name: '草莓白巧猫爪',
+    tag: '甜品萌物',
+    desc: '粉嫩肉垫外裹白巧脆衣，点缀草莓冻干粒',
+    shape: 'paw',
+    soundStyle: 'crisp',
+    theme: {
+      bgTop: '#FFF2F6',
+      bgBottom: '#FFE0EA',
+      accent: '#FF6B9A',
+      accentDark: '#E0487B',
+      textColor: '#5B2C3D',
+      subTextColor: '#9C6678',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#FF9EBB',
+      outerColor: '#FF6F9C',
+      padColor: '#FFD0DF',
+      glossColor: 'rgba(255, 255, 255, 0.55)'
+    },
+    shell: {
+      baseColor: '#FFF8F0',
+      edgeColor: '#F3DFC8',
+      crackDark: '#D9A78B',
+      crackLight: '#FFFFFF',
+      shardColors: ['#FFF8F0', '#F7E5D2', '#FFD6E3', '#FF8FB3'],
+      sprinkleType: 'strawberry',
+      opacity: 0.96
+    }
+  },
+  {
+    id: 'choco_donut',
+    name: '黑巧熔岩甜甜圈',
+    tag: '浓郁美食',
+    desc: '松软可可芯裹满丝滑黑巧脆皮与彩糖针',
+    shape: 'donut',
+    soundStyle: 'crisp',
+    theme: {
+      bgTop: '#FDF6EF',
+      bgBottom: '#F5E2CE',
+      accent: '#8B4A2B',
+      accentDark: '#633018',
+      textColor: '#4A2B1B',
+      subTextColor: '#8B6550',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#E8A86B',
+      outerColor: '#C97B3E',
+      glossColor: 'rgba(255, 240, 215, 0.45)'
+    },
+    shell: {
+      baseColor: '#4B281A',
+      edgeColor: '#2E160D',
+      crackDark: '#1A0B05',
+      crackLight: '#8E5A42',
+      shardColors: ['#4B281A', '#3B1E12', '#683926', '#FF85A1', '#FFD166'],
+      sprinkleType: 'rainbow',
+      opacity: 0.97
+    }
+  },
+  {
+    id: 'caramel_pudding',
+    name: '焦糖布丁脆壳',
+    tag: '法式焦糖',
+    desc: 'Q弹奶香布丁表面覆盖一层琥珀焦糖玻璃壳',
+    shape: 'pudding',
+    soundStyle: 'ice',
+    theme: {
+      bgTop: '#FFFBF0',
+      bgBottom: '#FFECC2',
+      accent: '#D97706',
+      accentDark: '#B45309',
+      textColor: '#5C3A0E',
+      subTextColor: '#9A6F37',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#FFF1A8',
+      outerColor: '#FCD34D',
+      glossColor: 'rgba(255, 255, 255, 0.65)'
+    },
+    shell: {
+      baseColor: '#C86414',
+      edgeColor: '#8C3B08',
+      crackDark: '#5A2203',
+      crackLight: '#FFE4A3',
+      shardColors: ['#D97706', '#B45309', '#F59E0B', '#FDE68A'],
+      sprinkleType: 'caramel',
+      opacity: 0.88
+    }
+  },
+  {
+    id: 'matcha_mochi',
+    name: '宇治抹茶雪媚娘',
+    tag: '日系清新',
+    desc: '冰凉软糯抹茶白玉芯，外层酥脆抹茶白巧壳',
+    shape: 'mochi',
+    soundStyle: 'crisp',
+    theme: {
+      bgTop: '#F3FAF2',
+      bgBottom: '#DCF0DA',
+      accent: '#4F8A4B',
+      accentDark: '#366933',
+      textColor: '#254424',
+      subTextColor: '#61825F',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#F4FBE8',
+      outerColor: '#C8E6B5',
+      glossColor: 'rgba(255, 255, 255, 0.6)'
+    },
+    shell: {
+      baseColor: '#7CB369',
+      edgeColor: '#568B46',
+      crackDark: '#335927',
+      crackLight: '#D8F3C8',
+      shardColors: ['#7CB369', '#649B52', '#A3D18E', '#E8F7DF'],
+      sprinkleType: 'matcha',
+      opacity: 0.94
+    }
+  },
+  {
+    id: 'aurora_ice',
+    name: '极光冰壳糯米糍',
+    tag: '冰感透亮',
+    desc: '半透明冰晶糖壳包裹香芋紫流光果冻内芯',
+    shape: 'crystal',
+    soundStyle: 'ice',
+    theme: {
+      bgTop: '#F1F6FF',
+      bgBottom: '#DFE8FF',
+      accent: '#6C63FF',
+      accentDark: '#4F46E5',
+      textColor: '#2A275C',
+      subTextColor: '#6B689E',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#C4B5FD',
+      outerColor: '#8B7CF6',
+      glossColor: 'rgba(255, 255, 255, 0.72)'
+    },
+    shell: {
+      baseColor: '#D6F0FF',
+      edgeColor: '#98D4FA',
+      crackDark: '#5EA9DC',
+      crackLight: '#FFFFFF',
+      shardColors: ['#E6F7FF', '#B3E5FC', '#FFFFFF', '#D8B4FE'],
+      sprinkleType: 'ice',
+      opacity: 0.78
+    }
+  },
+  {
+    id: 'cheese_toast',
+    name: '芝士奶盖厚吐司',
+    tag: '烘焙治愈',
+    desc: '蓬松奶香厚吐司，表面烤出金黄酥脆焦糖芝士皮',
+    shape: 'toast',
+    soundStyle: 'crisp',
+    theme: {
+      bgTop: '#FFF8EE',
+      bgBottom: '#FCE8CC',
+      accent: '#E07A2F',
+      accentDark: '#C25E18',
+      textColor: '#5A3418',
+      subTextColor: '#9A6F4C',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#FFF9EB',
+      outerColor: '#FDE7B8',
+      glossColor: 'rgba(255, 255, 255, 0.55)'
+    },
+    shell: {
+      baseColor: '#F5B553',
+      edgeColor: '#D48126',
+      crackDark: '#9A5210',
+      crackLight: '#FFF0C2',
+      shardColors: ['#F5B553', '#E39534', '#FFD685', '#C9721B'],
+      sprinkleType: 'butter',
+      opacity: 0.94
+    }
+  },
+  {
+    id: 'peach_soda',
+    name: '蜜桃气泡糖球',
+    tag: '马卡龙',
+    desc: '水润白桃果冻球裹上珠光蜜桃薄脆糖衣',
+    shape: 'peach',
+    soundStyle: 'ice',
+    theme: {
+      bgTop: '#FFF4F0',
+      bgBottom: '#FFE0D4',
+      accent: '#FF7A6B',
+      accentDark: '#E65A4B',
+      textColor: '#5E2B25',
+      subTextColor: '#A16860',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#FFD0C2',
+      outerColor: '#FF8C7A',
+      glossColor: 'rgba(255, 255, 255, 0.68)'
+    },
+    shell: {
+      baseColor: '#FFAC9B',
+      edgeColor: '#F7796A',
+      crackDark: '#C94B3E',
+      crackLight: '#FFF0EC',
+      shardColors: ['#FFBFB2', '#FF9987', '#FFE2DC', '#FFFFFF'],
+      sprinkleType: 'pearl',
+      opacity: 0.86
+    }
+  },
+  {
+    id: 'dark_obsidian',
+    name: '暗夜黑金黑曜石',
+    tag: '暗黑酷炫',
+    desc: '深邃流光暗夜软芯，裹上鎏金纹路黑曜脆壳',
+    shape: 'obsidian',
+    soundStyle: 'ice',
+    theme: {
+      bgTop: '#161622',
+      bgBottom: '#0C0C14',
+      accent: '#F5C451',
+      accentDark: '#D49E2A',
+      textColor: '#F8F6F0',
+      subTextColor: '#9E9BB0',
+      darkMode: true
+    },
+    core: {
+      innerColor: '#4C3D7A',
+      outerColor: '#231B3D',
+      glossColor: 'rgba(245, 196, 81, 0.35)'
+    },
+    shell: {
+      baseColor: '#2A2A3B',
+      edgeColor: '#14141F',
+      crackDark: '#07070C',
+      crackLight: '#F7CE68',
+      shardColors: ['#2E2E42', '#1B1B29', '#F5C451', '#FFE699'],
+      sprinkleType: 'gold',
+      opacity: 0.96
+    }
+  }
+];
+
+const THICKNESS_MODES = [
+  { id: 'thin', label: '薄脆', hp: 1, desc: '一碰就碎，超爽连裂' },
+  { id: 'normal', label: '常规', hp: 2, desc: '先裂纹再崩落，层次丰富' },
+  { id: 'thick', label: '厚脆', hp: 3, desc: '多重咔嚓，深度解压' }
+];
+
+module.exports = {
+  SQUISHY_LIST,
+  THICKNESS_MODES
+};
