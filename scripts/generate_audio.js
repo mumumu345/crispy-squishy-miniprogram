@@ -59,17 +59,33 @@ function highPass(samples, cutoffHz) {
   return out;
 }
 
-// 叠加一个清脆的微裂纹脉冲
-function addCrispPop(buf, startSec, durationSec, amp, resonanceHz, rng) {
+// 一阶低通滤波：去掉刺耳玻璃高频，保留温润厚实的蜡壳质感
+function lowPass(samples, cutoffHz) {
+  const rc = 1 / (2 * Math.PI * cutoffHz);
+  const dt = 1 / SAMPLE_RATE;
+  const alpha = dt / (rc + dt);
+  const out = new Float32Array(samples.length);
+  let prev = 0;
+  for (let i = 0; i < samples.length; i++) {
+    prev = prev + alpha * (samples[i] - prev);
+    out[i] = prev;
+  }
+  return out;
+}
+
+// 叠加一个厚实温润的“裹蜡掰断”脉冲（中低频闷脆 + 干爽短促裂纹）
+function addWaxSnap(buf, startSec, durationSec, amp, bodyHz, rng) {
   const start = Math.floor(startSec * SAMPLE_RATE);
   const len = Math.floor(durationSec * SAMPLE_RATE);
   for (let i = 0; i < len && start + i < buf.length; i++) {
     const t = i / SAMPLE_RATE;
-    const env = Math.exp(-t * (1 / (durationSec * 0.22)));
-    const snap = Math.sin(2 * Math.PI * resonanceHz * t) * 0.45;
-    const snap2 = Math.sin(2 * Math.PI * (resonanceHz * 1.73) * t) * 0.25;
-    const noise = rng() * 0.85;
-    buf[start + i] += (noise + snap + snap2) * env * amp;
+    const fastEnv = Math.exp(-t / (durationSec * 0.18));
+    const bodyEnv = Math.exp(-t / (durationSec * 0.32));
+    // 蜡壳折断的闷脆中低频共振（350Hz~1100Hz），避免玻璃高频尖啸
+    const thump = Math.sin(2 * Math.PI * bodyHz * t * (1 - 0.25 * (t / durationSec))) * 0.55 * bodyEnv;
+    const midSnap = Math.sin(2 * Math.PI * (bodyHz * 2.15) * t) * 0.25 * fastEnv;
+    const dryCrackle = rng() * 0.9 * fastEnv;
+    buf[start + i] += (dryCrackle + thump + midSnap) * amp;
   }
 }
 
@@ -86,61 +102,56 @@ function normalize(buf, peak = 0.88) {
   return buf;
 }
 
-// 1. crack_1.wav: 干脆清脆的薄壳“咔”
+// 1. crack_1.wav: 厚实干脆的裹蜡“咔哒”单折断声
 {
   const rng = createRng(101);
-  const len = Math.floor(0.14 * SAMPLE_RATE);
+  const len = Math.floor(0.11 * SAMPLE_RATE);
   const buf = new Float32Array(len);
-  addCrispPop(buf, 0.002, 0.035, 1.0, 2900, rng);
-  addCrispPop(buf, 0.022, 0.045, 0.55, 4100, rng);
-  const hp = highPass(buf, 900);
-  writeWav('crack_1.wav', normalize(hp, 0.85));
+  addWaxSnap(buf, 0.0, 0.032, 1.0, 520, rng);
+  addWaxSnap(buf, 0.016, 0.038, 0.55, 860, rng);
+  const shaped = lowPass(highPass(buf, 180), 2100);
+  writeWav('crack_1.wav', normalize(shaped, 0.88));
 }
 
-// 2. crack_2.wav: 层次丰富的“咔嚓”双脆声
+// 2. crack_2.wav: 裹蜡双层连续掰断“咔-啪”闷脆声
 {
   const rng = createRng(202);
-  const len = Math.floor(0.18 * SAMPLE_RATE);
+  const len = Math.floor(0.14 * SAMPLE_RATE);
   const buf = new Float32Array(len);
-  addCrispPop(buf, 0.002, 0.032, 0.85, 2400, rng);
-  addCrispPop(buf, 0.028, 0.05, 1.0, 3400, rng);
-  addCrispPop(buf, 0.062, 0.04, 0.45, 4800, rng);
-  const hp = highPass(buf, 750);
-  writeWav('crack_2.wav', normalize(hp, 0.88));
+  addWaxSnap(buf, 0.0, 0.03, 0.9, 440, rng);
+  addWaxSnap(buf, 0.022, 0.042, 1.0, 680, rng);
+  addWaxSnap(buf, 0.05, 0.035, 0.45, 980, rng);
+  const shaped = lowPass(highPass(buf, 160), 1950);
+  writeWav('crack_2.wav', normalize(shaped, 0.9));
 }
 
-// 3. crack_3.wav: 冰壳/糖壳“叮咔”高亮脆声
+// 3. crack_3.wav: 稍薄脆蜡/糖壳“啪嚓”温润脆响（去除了玻璃铃声）
 {
   const rng = createRng(303);
-  const len = Math.floor(0.19 * SAMPLE_RATE);
+  const len = Math.floor(0.13 * SAMPLE_RATE);
   const buf = new Float32Array(len);
-  addCrispPop(buf, 0.002, 0.04, 0.9, 3800, rng);
-  addCrispPop(buf, 0.018, 0.055, 0.75, 5600, rng);
-  for (let i = 0; i < len; i++) {
-    const t = i / SAMPLE_RATE;
-    const bell = (Math.sin(2 * Math.PI * 3650 * t) + 0.5 * Math.sin(2 * Math.PI * 5920 * t)) * Math.exp(-t * 32) * 0.28;
-    buf[i] += bell;
-  }
-  const hp = highPass(buf, 1100);
-  writeWav('crack_3.wav', normalize(hp, 0.85));
+  addWaxSnap(buf, 0.0, 0.03, 0.95, 720, rng);
+  addWaxSnap(buf, 0.014, 0.04, 0.72, 1180, rng);
+  const shaped = lowPass(highPass(buf, 240), 2550);
+  writeWav('crack_3.wav', normalize(shaped, 0.86));
 }
 
-// 4. shatter.wav: 大片脆壳崩裂飞溅“咔嚓哗啦”
+// 4. shatter.wav: 大片厚蜡壳连续捏碎“咔哒啪嚓”厚实碎裂声
 {
   const rng = createRng(404);
-  const len = Math.floor(0.34 * SAMPLE_RATE);
+  const len = Math.floor(0.26 * SAMPLE_RATE);
   const buf = new Float32Array(len);
   const hits = [
-    [0.002, 0.045, 1.0, 2100],
-    [0.024, 0.055, 0.95, 3100],
-    [0.052, 0.05, 0.8, 4200],
-    [0.085, 0.05, 0.65, 3600],
-    [0.125, 0.045, 0.5, 5100],
-    [0.175, 0.04, 0.35, 4600]
+    [0.0, 0.04, 1.0, 420],
+    [0.018, 0.045, 0.95, 640],
+    [0.042, 0.042, 0.82, 880],
+    [0.072, 0.04, 0.65, 560],
+    [0.105, 0.038, 0.5, 960],
+    [0.142, 0.035, 0.35, 740]
   ];
-  hits.forEach(([s, d, a, f]) => addCrispPop(buf, s, d, a, f, rng));
-  const hp = highPass(buf, 680);
-  writeWav('shatter.wav', normalize(hp, 0.92));
+  hits.forEach(([s, d, a, f]) => addWaxSnap(buf, s, d, a, f, rng));
+  const shaped = lowPass(highPass(buf, 150), 2050);
+  writeWav('shatter.wav', normalize(shaped, 0.92));
 }
 
 // 5. squish.wav: 软泥 Q 弹揉捏“噗叽”声

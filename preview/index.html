@@ -443,11 +443,37 @@
     let lastCrackTime = 0;
     let lastSquishTime = 0;
 
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const webAudioCtx = AudioCtx ? new AudioCtx() : null;
+    const decodedBuffers = {};
+    if (webAudioCtx) {
+      Object.keys(audioFiles).forEach(key => {
+        fetch(audioFiles[key])
+          .then(r => r.arrayBuffer())
+          .then(ab => webAudioCtx.decodeAudioData(ab))
+          .then(buf => { decodedBuffers[key] = buf; })
+          .catch(() => {});
+      });
+    }
+
     function playSound(key, vol = 0.85, rate = 1) {
       if (!soundEnabled) return;
+      const safeRate = Math.max(0.8, Math.min(1.28, rate));
+      if (webAudioCtx && decodedBuffers[key]) {
+        if (webAudioCtx.state === 'suspended') webAudioCtx.resume();
+        const src = webAudioCtx.createBufferSource();
+        src.buffer = decodedBuffers[key];
+        src.playbackRate.value = safeRate;
+        const gain = webAudioCtx.createGain();
+        gain.gain.value = vol;
+        src.connect(gain);
+        gain.connect(webAudioCtx.destination);
+        src.start(0);
+        return;
+      }
       const a = new Audio(audioFiles[key]);
       a.volume = vol;
-      a.playbackRate = Math.max(0.75, Math.min(1.4, rate));
+      a.playbackRate = safeRate;
       a.play().catch(() => {});
     }
 
