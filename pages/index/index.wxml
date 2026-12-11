@@ -61,9 +61,7 @@
       <text class="worry-bar-icon">📝</text>
       <text class="worry-bar-text" wx:if="{{activeWorry}}">正在捏碎：「{{activeWorry}}」</text>
       <text class="worry-bar-text placeholder" wx:else>写下今日烦恼，贴在脆皮上一起捏碎</text>
-      <text class="worry-bar-badge" style="background: {{currentSquishy.theme.accent}}22; color: {{currentSquishy.theme.accent}};">
-        {{worryHistory.length > 0 ? '已碎 ' + worryHistory.length : '便签'}}
-      </text>
+      <view class="worry-bar-badge" style="background: {{currentSquishy.theme.accent}}22; color: {{currentSquishy.theme.accent}};">{{worryHistory.length > 0 ? '已碎 ' + worryHistory.length : '便签'}}</view>
     </view>
   </view>
 
