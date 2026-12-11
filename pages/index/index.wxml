@@ -27,10 +27,10 @@
 
       <view class="toggle-group">
         <view class="icon-btn {{soundEnabled ? 'active' : 'muted'}}" bindtap="toggleSound">
-          <text class="icon-text">{{soundEnabled ? '🔊 音效' : '🔇 静音'}}</text>
+          <text class="icon-text">{{soundEnabled ? '🔊' : '🔇'}}</text>
         </view>
         <view class="icon-btn {{vibrateEnabled ? 'active' : 'muted'}}" bindtap="toggleVibrate">
-          <text class="icon-text">{{vibrateEnabled ? '📳 震动' : '📴 关震'}}</text>
+          <text class="icon-text">{{vibrateEnabled ? '📳' : '📴'}}</text>
         </view>
       </view>
     </view>
@@ -48,6 +48,16 @@
         ></view>
       </view>
     </view>
+
+    <!-- 烦恼便签快捷条 -->
+    <view class="worry-bar" bindtap="openWorry">
+      <text class="worry-bar-icon">📝</text>
+      <text class="worry-bar-text" wx:if="{{activeWorry}}">正在捏碎：「{{activeWorry}}」</text>
+      <text class="worry-bar-text placeholder" wx:else>写下今日烦恼，贴在脆皮上一起捏碎</text>
+      <text class="worry-bar-badge" style="background: {{currentSquishy.theme.accent}}22; color: {{currentSquishy.theme.accent}};">
+        {{worryHistory.length > 0 ? '已碎 ' + worryHistory.length : '便签'}}
+      </text>
+    </view>
   </view>
 
   <!-- 中央 Canvas 2D 互动捏捏舞台 -->
@@ -63,6 +73,15 @@
       bindtouchcancel="onCanvasTouchEnd"
     ></canvas>
 
+    <!-- 连击 Combo 徽章 -->
+    <view
+      class="combo-badge"
+      wx:if="{{comboCount >= 2}}"
+      style="background: linear-gradient(135deg, {{currentSquishy.theme.accent}}, {{currentSquishy.theme.accentDark}});"
+    >
+      <text>🔥 {{comboCount}} COMBO</text>
+    </view>
+
     <!-- 初次引导气泡 -->
     <view class="hint-bubble" wx:if="{{showHint}}">
       <text>👆 点击或手指揉捏表面，把脆壳捏碎吧</text>
@@ -70,7 +89,8 @@
 
     <!-- 完美捏碎庆祝提示 -->
     <view class="complete-banner" wx:if="{{shellPercent === 0}}">
-      <text style="color: {{currentSquishy.theme.accent}};">✨ 脆壳已全部捏碎！软芯也可以继续揉捏哦</text>
+      <text style="color: {{currentSquishy.theme.accent}};" wx:if="{{lastCrushedWorry}}">🎉 烦恼「{{lastCrushedWorry}}」已被彻底捏碎！</text>
+      <text style="color: {{currentSquishy.theme.accent}};" wx:else>✨ 脆壳已全部捏碎！软芯也可以继续揉捏哦</text>
     </view>
   </view>
 
@@ -102,24 +122,29 @@
         <text class="btn-label">重新裹脆皮</text>
       </view>
 
-      <view class="btn-picker" bindtap="openPicker">
+      <view class="btn-diy" bindtap="openDiy">
         <text class="btn-icon">🎨</text>
-        <text class="btn-label">换款式 ({{squishyList.length}})</text>
+        <text class="btn-label">DIY</text>
+      </view>
+
+      <view class="btn-picker" bindtap="openPicker">
+        <text class="btn-icon">🧁</text>
+        <text class="btn-label">款式({{squishyList.length}})</text>
       </view>
     </view>
   </view>
 
-  <!-- 款式选择抽屉遮罩 -->
-  <view class="drawer-mask {{pickerVisible ? 'show' : ''}}" bindtap="closePicker"></view>
+  <!-- 统一遮罩 -->
+  <view class="drawer-mask {{(pickerVisible || diyVisible || worryVisible) ? 'show' : ''}}" bindtap="closeAllDrawers"></view>
 
-  <!-- 底部款式选择抽屉 -->
+  <!-- 1. 底部款式选择抽屉 -->
   <view class="drawer-sheet {{pickerVisible ? 'show' : ''}} {{currentSquishy.theme.darkMode ? 'sheet-dark' : ''}}">
     <view class="drawer-header">
       <view>
         <text class="drawer-title">选择脆皮捏捏款式</text>
         <text class="drawer-sub">共 {{squishyList.length}} 种风味与质感，随时切换</text>
       </view>
-      <view class="drawer-close" bindtap="closePicker">✕</view>
+      <view class="drawer-close" bindtap="closeAllDrawers">✕</view>
     </view>
 
     <scroll-view scroll-y="true" class="drawer-scroll">
@@ -132,7 +157,6 @@
           data-id="{{item.id}}"
           bindtap="selectSquishy"
         >
-          <!-- 预览双色质感球 -->
           <view class="card-preview" style="background: linear-gradient(135deg, {{item.theme.bgTop}}, {{item.theme.bgBottom}});">
             <view
               class="preview-orb"
@@ -146,6 +170,132 @@
           <view class="card-info">
             <text class="card-name">{{item.name}}</text>
             <text class="card-desc">{{item.desc}}</text>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 2. DIY 配色与撒料定制抽屉 -->
+  <view class="drawer-sheet drawer-medium {{diyVisible ? 'show' : ''}} {{currentSquishy.theme.darkMode ? 'sheet-dark' : ''}}">
+    <view class="drawer-header">
+      <view>
+        <text class="drawer-title">DIY 脆皮工坊</text>
+        <text class="drawer-sub">自由搭配脆皮、软芯与撒料，实时生效</text>
+      </view>
+      <view class="drawer-actions">
+        <text class="reset-link" style="color: {{currentSquishy.theme.accent}};" bindtap="resetDiy">恢复默认</text>
+        <view class="drawer-close" bindtap="closeAllDrawers">✕</view>
+      </view>
+    </view>
+
+    <scroll-view scroll-y="true" class="drawer-scroll">
+      <view class="diy-section">
+        <text class="diy-label">脆皮配色</text>
+        <view class="swatch-row">
+          <view
+            wx:for="{{diyShellPresets}}"
+            wx:key="id"
+            class="swatch-item {{diy.shellId === item.id ? 'swatch-active' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="selectDiyShell"
+          >
+            <view
+              class="swatch-dot"
+              style="background: {{item.preview}}; border-color: {{diy.shellId === item.id ? currentSquishy.theme.accent : 'rgba(128,128,128,0.25)'}};"
+            ></view>
+            <text class="swatch-name">{{item.name}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="diy-section">
+        <text class="diy-label">软芯配色</text>
+        <view class="swatch-row">
+          <view
+            wx:for="{{diyCorePresets}}"
+            wx:key="id"
+            class="swatch-item {{diy.coreId === item.id ? 'swatch-active' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="selectDiyCore"
+          >
+            <view
+              class="swatch-dot"
+              style="background: {{item.preview}}; border-color: {{diy.coreId === item.id ? currentSquishy.theme.accent : 'rgba(128,128,128,0.25)'}};"
+            ></view>
+            <text class="swatch-name">{{item.name}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="diy-section">
+        <text class="diy-label">表面撒料</text>
+        <view class="chip-row">
+          <view
+            wx:for="{{diySprinklePresets}}"
+            wx:key="id"
+            class="chip-item {{diy.sprinkleId === item.id ? 'chip-active' : ''}}"
+            style="{{diy.sprinkleId === item.id ? 'background:' + currentSquishy.theme.accent + '; color:#fff;' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="selectDiySprinkle"
+          >{{item.name}}</view>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 3. 烦恼便签抽屉（写下烦恼 + 已捏碎归档） -->
+  <view class="drawer-sheet {{worryVisible ? 'show' : ''}} {{currentSquishy.theme.darkMode ? 'sheet-dark' : ''}}">
+    <view class="drawer-header">
+      <view>
+        <text class="drawer-title">📝 烦恼便签</text>
+        <text class="drawer-sub">写下烦恼贴在脆皮上，捏碎它并归档纪念</text>
+      </view>
+      <view class="drawer-close" bindtap="closeAllDrawers">✕</view>
+    </view>
+
+    <scroll-view scroll-y="true" class="drawer-scroll">
+      <view class="worry-input-box">
+        <input
+          class="worry-input"
+          placeholder="写下一句今日烦恼（最多24字）"
+          maxlength="24"
+          value="{{worryInput}}"
+          bindinput="onWorryInput"
+        />
+        <view class="worry-tags">
+          <text
+            wx:for="{{worryQuickTags}}"
+            wx:key="*this"
+            class="worry-tag-chip"
+            data-tag="{{item}}"
+            bindtap="pickWorryTag"
+          ># {{item}}</text>
+        </view>
+        <view class="worry-btn-row">
+          <view
+            class="worry-confirm-btn"
+            style="background: linear-gradient(135deg, {{currentSquishy.theme.accent}}, {{currentSquishy.theme.accentDark}});"
+            bindtap="confirmWorry"
+          >贴到脆皮上，开始捏碎！</view>
+          <view class="worry-clear-btn" wx:if="{{activeWorry}}" bindtap="clearActiveWorry">撤下</view>
+        </view>
+      </view>
+
+      <view class="worry-history-section">
+        <view class="worry-history-header">
+          <text class="diy-label">已捏碎的烦恼记录 ({{worryHistory.length}})</text>
+        </view>
+        <view class="worry-empty" wx:if="{{worryHistory.length === 0}}">
+          <text>还没有捏碎过烦恼哦，写一句试试看~</text>
+        </view>
+        <view class="worry-list" wx:else>
+          <view class="worry-record" wx:for="{{worryHistory}}" wx:key="id">
+            <view class="worry-record-main">
+              <text class="worry-record-text">{{item.text}}</text>
+              <text class="worry-record-badge">已粉碎</text>
+            </view>
+            <text class="worry-record-meta">{{item.time}} · 用「{{item.squishyName}}」捏碎</text>
           </view>
         </view>
       </view>

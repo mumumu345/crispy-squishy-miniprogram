@@ -31,7 +31,7 @@ class AudioManager {
     }
   }
 
-  _playFromPool(key) {
+  _playFromPool(key, playbackRate = 1) {
     if (!this.soundEnabled) return;
     const pool = this.pools[key];
     if (!pool || pool.length === 0) return;
@@ -43,30 +43,35 @@ class AudioManager {
     try {
       ctx.stop();
       ctx.seek(0);
+      if (typeof ctx.playbackRate === 'number') {
+        ctx.playbackRate = Math.max(0.75, Math.min(1.4, playbackRate));
+      }
       ctx.play();
     } catch (e) {
       // 忽略偶发播放状态异常
     }
   }
 
-  playCrack(style = 'crisp') {
+  playCrack(style = 'crisp', combo = 1) {
     const now = Date.now();
     if (now - this.lastCrackTime < 45) return;
     this.lastCrackTime = now;
 
+    const rate = Math.min(1.32, 1 + Math.max(0, combo - 1) * 0.035);
     if (style === 'ice') {
       const pick = Math.random() < 0.65 ? 'crack3' : 'crack1';
-      this._playFromPool(pick);
+      this._playFromPool(pick, rate);
     } else {
       const r = Math.random();
       const pick = r < 0.45 ? 'crack1' : r < 0.85 ? 'crack2' : 'crack3';
-      this._playFromPool(pick);
+      this._playFromPool(pick, rate);
     }
-    this.vibrate('medium');
+    this.vibrate(combo >= 5 ? 'heavy' : 'medium');
   }
 
-  playShatter() {
-    this._playFromPool('shatter');
+  playShatter(combo = 1) {
+    const rate = Math.min(1.28, 1 + Math.max(0, combo - 1) * 0.03);
+    this._playFromPool('shatter', rate);
     this.vibrate('heavy');
   }
 

@@ -1,4 +1,12 @@
-const { SQUISHY_LIST, THICKNESS_MODES } = require('../../data/squishies');
+const {
+  SQUISHY_LIST,
+  THICKNESS_MODES,
+  DIY_SHELL_PRESETS,
+  DIY_CORE_PRESETS,
+  DIY_SPRINKLE_PRESETS,
+  WORRY_QUICK_TAGS,
+  applyDiyToSquishy
+} = require('../../data/squishies');
 const AudioManager = require('../../utils/audio');
 const SquishyEngine = require('../../utils/squishyEngine');
 
@@ -7,13 +15,34 @@ Page({
     statusBarHeight: 24,
     squishyList: SQUISHY_LIST,
     thicknessModes: THICKNESS_MODES,
+    diyShellPresets: DIY_SHELL_PRESETS,
+    diyCorePresets: DIY_CORE_PRESETS,
+    diySprinklePresets: DIY_SPRINKLE_PRESETS,
+    worryQuickTags: WORRY_QUICK_TAGS,
+
     currentSquishy: SQUISHY_LIST[0],
     currentThicknessId: 'normal',
     shellPercent: 100,
+    comboCount: 0,
     soundEnabled: true,
     vibrateEnabled: true,
     showHint: true,
+
     pickerVisible: false,
+    diyVisible: false,
+    worryVisible: false,
+
+    diy: {
+      shellId: 'default',
+      coreId: 'default',
+      sprinkleId: 'default'
+    },
+
+    activeWorry: '',
+    worryInput: '',
+    lastCrushedWorry: '',
+    worryHistory: [],
+
     stats: {
       totalCracks: 0,
       totalCompleted: 0,
@@ -24,6 +53,7 @@ Page({
   onLoad() {
     this._initStatusBar();
     this._loadStats();
+    this._loadWorries();
     this.audio = new AudioManager();
   },
 
@@ -80,6 +110,23 @@ Page({
     });
   },
 
+  _loadWorries() {
+    const saved = wx.getStorageSync('squishy_worries') || [];
+    if (Array.isArray(saved)) {
+      this.setData({ worryHistory: saved });
+    }
+  },
+
+  _saveWorries(list) {
+    wx.setStorageSync('squishy_worries', list);
+  },
+
+  _formatTimeStr() {
+    const d = new Date();
+    const pad = (n) => (n < 10 ? '0' + n : '' + n);
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  },
+
   _updateNavBarColor(isDark) {
     try {
       wx.setNavigationBarColor({
@@ -87,6 +134,10 @@ Page({
         backgroundColor: isDark ? '#161622' : '#fff5f7'
       });
     } catch (e) {}
+  },
+
+  _getEffectiveSquishy(base, diy) {
+    return applyDiyToSquishy(base || this.data.currentSquishy, diy || this.data.diy);
   },
 
   _initCanvas() {
@@ -108,21 +159,41 @@ Page({
         this.canvasRect = { left, top };
 
         this.engine = new SquishyEngine(canvas, ctx, width, height, {
-          onCrack: (style) => {
-            if (this.audio) this.audio.playCrack(style);
+          onCrack: (style, combo) => {
+            if (this.audio) this.audio.playCrack(style, combo);
             this._incrementCrackStat(1);
           },
-          onShatter: () => {
-            if (this.audio) this.audio.playShatter();
+          onShatter: (style, combo) => {
+            if (this.audio) this.audio.playShatter(combo);
             this._incrementCrackStat(1);
           },
           onSquish: () => {
             if (this.audio) this.audio.playSquish();
           },
+          onCombo: (count) => {
+            if (count !== this.data.comboCount) {
+              this.setData({ comboCount: count });
+            }
+          },
           onProgressChange: (percent) => {
             if (percent !== this.data.shellPercent) {
               this.setData({ shellPercent: percent });
             }
+          },
+          onWorryShattered: (text) => {
+            const entry = {
+              id: Date.now(),
+              text,
+              squishyName: this.data.currentSquishy.name,
+              time: this._formatTimeStr()
+            };
+            const nextList = [entry, ...this.data.worryHistory].slice(0, 50);
+            this.setData({
+              activeWorry: '',
+              lastCrushedWorry: text,
+              worryHistory: nextList
+            });
+            this._saveWorries(nextList);
           },
           onAllBroken: () => {
             const nextCompleted = this.data.stats.totalCompleted + 1;
@@ -134,7 +205,7 @@ Page({
         });
 
         const hp = this._getThicknessHp(this.data.currentThicknessId);
-        this.engine.setSquishy(this.data.currentSquishy, hp);
+        this.engine.setSquishy(this._getEffectiveSquishy(), hp);
         this.engine.start();
       });
   },
@@ -156,16 +227,16 @@ Page({
     }
   },
 
-  _getTouchPos(e) {
-    const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+  _getTouchPosFromTouch(touch) {
     if (!touch) return null;
     if (typeof touch.x === 'number' && typeof touch.y === 'number') {
-      return { x: touch.x, y: touch.y };
+      return { x: touch.x, y: touch.y, id: touch.identifier != null ? touch.identifier : 0 };
     }
     const rect = this.canvasRect || { left: 0, top: 0 };
     return {
       x: touch.clientX - rect.left,
-      y: touch.clientY - rect.top
+      y: touch.clientY - rect.top,
+      id: touch.identifier != null ? touch.identifier : 0
     };
   },
 
@@ -174,32 +245,49 @@ Page({
       this.setData({ showHint: false });
     }
     if (!this.engine) return;
-    const pos = this._getTouchPos(e);
-    if (pos) this.engine.handleTouchStart(pos.x, pos.y);
+    const list = e.changedTouches && e.changedTouches.length ? e.changedTouches : e.touches;
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      const pos = this._getTouchPosFromTouch(list[i]);
+      if (pos) this.engine.handleTouchStart(pos.x, pos.y, pos.id);
+    }
   },
 
   onCanvasTouchMove(e) {
     if (!this.engine) return;
-    const pos = this._getTouchPos(e);
-    if (pos) this.engine.handleTouchMove(pos.x, pos.y);
+    const list = e.changedTouches && e.changedTouches.length ? e.changedTouches : e.touches;
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      const pos = this._getTouchPosFromTouch(list[i]);
+      if (pos) this.engine.handleTouchMove(pos.x, pos.y, pos.id);
+    }
   },
 
-  onCanvasTouchEnd() {
+  onCanvasTouchEnd(e) {
     if (!this.engine) return;
-    this.engine.handleTouchEnd();
+    const list = e && e.changedTouches;
+    if (list && list.length) {
+      for (let i = 0; i < list.length; i++) {
+        const id = list[i].identifier != null ? list[i].identifier : 0;
+        this.engine.handleTouchEnd(id);
+      }
+    } else {
+      this.engine.handleTouchEnd();
+    }
     this._saveStats();
   },
 
   handleRecoat() {
     if (!this.engine) return;
     if (this.audio) this.audio.playRecoat();
+    this.setData({ lastCrushedWorry: '' });
     this.engine.recoat(true);
   },
 
   selectThickness(e) {
     const id = e.currentTarget.dataset.id;
     if (id === this.data.currentThicknessId) return;
-    this.setData({ currentThicknessId: id });
+    this.setData({ currentThicknessId: id, lastCrushedWorry: '' });
     if (this.engine) {
       if (this.audio) this.audio.playRecoat();
       this.engine.setThickness(this._getThicknessHp(id));
@@ -221,12 +309,13 @@ Page({
     }
   },
 
+  // 款式抽屉
   openPicker() {
-    this.setData({ pickerVisible: true });
+    this.setData({ pickerVisible: true, diyVisible: false, worryVisible: false });
   },
 
-  closePicker() {
-    this.setData({ pickerVisible: false });
+  closeAllDrawers() {
+    this.setData({ pickerVisible: false, diyVisible: false, worryVisible: false });
   },
 
   selectSquishy(e) {
@@ -234,8 +323,11 @@ Page({
     const target = SQUISHY_LIST.find((s) => s.id === id);
     if (!target) return;
 
+    const resetDiy = { shellId: 'default', coreId: 'default', sprinkleId: 'default' };
     this.setData({
       currentSquishy: target,
+      diy: resetDiy,
+      lastCrushedWorry: '',
       pickerVisible: false
     });
     this._updateNavBarColor(target.theme.darkMode);
@@ -243,8 +335,93 @@ Page({
 
     if (this.engine) {
       if (this.audio) this.audio.playRecoat();
-      this.engine.setSquishy(target, this._getThicknessHp(this.data.currentThicknessId));
+      this.engine.setSquishy(this._getEffectiveSquishy(target, resetDiy), this._getThicknessHp(this.data.currentThicknessId));
     }
+  },
+
+  // DIY 定制抽屉
+  openDiy() {
+    this.setData({ diyVisible: true, pickerVisible: false, worryVisible: false });
+  },
+
+  selectDiyShell(e) {
+    const id = e.currentTarget.dataset.id;
+    const nextDiy = { ...this.data.diy, shellId: id };
+    this.setData({ diy: nextDiy });
+    if (this.engine) {
+      this.engine.updateStyle(this._getEffectiveSquishy(this.data.currentSquishy, nextDiy));
+    }
+  },
+
+  selectDiyCore(e) {
+    const id = e.currentTarget.dataset.id;
+    const nextDiy = { ...this.data.diy, coreId: id };
+    this.setData({ diy: nextDiy });
+    if (this.engine) {
+      this.engine.updateStyle(this._getEffectiveSquishy(this.data.currentSquishy, nextDiy));
+    }
+  },
+
+  selectDiySprinkle(e) {
+    const id = e.currentTarget.dataset.id;
+    const nextDiy = { ...this.data.diy, sprinkleId: id };
+    this.setData({ diy: nextDiy });
+    if (this.engine) {
+      this.engine.updateStyle(this._getEffectiveSquishy(this.data.currentSquishy, nextDiy));
+    }
+  },
+
+  resetDiy() {
+    const nextDiy = { shellId: 'default', coreId: 'default', sprinkleId: 'default' };
+    this.setData({ diy: nextDiy });
+    if (this.engine) {
+      this.engine.updateStyle(this._getEffectiveSquishy(this.data.currentSquishy, nextDiy));
+    }
+  },
+
+  // 烦恼便签抽屉
+  openWorry() {
+    this.setData({
+      worryVisible: true,
+      pickerVisible: false,
+      diyVisible: false,
+      worryInput: this.data.activeWorry
+    });
+  },
+
+  onWorryInput(e) {
+    this.setData({ worryInput: e.detail.value });
+  },
+
+  pickWorryTag(e) {
+    const tag = e.currentTarget.dataset.tag;
+    this.setData({ worryInput: tag });
+  },
+
+  confirmWorry() {
+    const text = (this.data.worryInput || '').trim();
+    if (!text) {
+      wx.showToast({ title: '先写下一句烦恼吧', icon: 'none' });
+      return;
+    }
+    this.setData({
+      activeWorry: text,
+      lastCrushedWorry: '',
+      worryVisible: false,
+      showHint: false
+    });
+    if (this.engine) {
+      this.engine.setWorryText(text);
+      if (this.data.shellPercent === 0) {
+        if (this.audio) this.audio.playRecoat();
+        this.engine.recoat(true);
+      }
+    }
+  },
+
+  clearActiveWorry() {
+    this.setData({ activeWorry: '', worryInput: '' });
+    if (this.engine) this.engine.setWorryText('');
   },
 
   onShareAppMessage() {
@@ -256,7 +433,7 @@ Page({
 
   onShareTimeline() {
     return {
-      title: '脆皮捏捏模拟器：随时随地咔嚓解压！'
+      title: '脆皮捏捏模拟器：写下烦恼，随时咔嚓捏碎！'
     };
   }
 });

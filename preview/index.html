@@ -16,7 +16,7 @@
     }
     .phone-frame {
       width: min(390px, calc(100vw - 24px));
-      height: min(740px, calc(100vh - 28px));
+      height: min(760px, calc(100vh - 24px));
       border-radius: 38px;
       overflow: hidden;
       box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), 0 0 0 8px #252836;
@@ -26,33 +26,33 @@
       justify-content: space-between;
       transition: background 0.45s ease;
     }
-    .top-bar { padding: 26px 18px 8px; z-index: 10; }
+    .top-bar { padding: 22px 18px 6px; z-index: 10; }
     .title-row { display: flex; align-items: center; gap: 8px; }
-    .squishy-name { font-size: 21px; font-weight: 700; }
+    .squishy-name { font-size: 20px; font-weight: 700; }
     .squishy-tag { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
-    .squishy-desc { margin-top: 4px; font-size: 12px; opacity: 0.88; }
+    .squishy-desc { margin-top: 3px; font-size: 12px; opacity: 0.88; }
     .hud-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin: 10px 0;
+      margin: 8px 0;
     }
     .stat-pill {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 12px;
+      padding: 5px 12px;
       border-radius: 999px;
       background: rgba(255,255,255,0.74);
       font-size: 12px;
     }
-    .is-dark .stat-pill, .is-dark .icon-btn, .is-dark .thickness-bar {
+    .is-dark .stat-pill, .is-dark .icon-btn, .is-dark .thickness-bar, .is-dark .worry-bar {
       background: rgba(255,255,255,0.12);
     }
     .stat-val { font-weight: 700; font-size: 13px; }
     .icon-btn {
-      padding: 6px 11px;
+      padding: 5px 11px;
       border-radius: 999px;
       background: rgba(255,255,255,0.74);
       font-size: 12px;
@@ -64,16 +64,41 @@
       display: flex;
       justify-content: space-between;
       font-size: 12px;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
     }
     .progress-track {
-      height: 8px;
+      height: 7px;
       border-radius: 999px;
       background: rgba(255,255,255,0.6);
       overflow: hidden;
     }
     .is-dark .progress-track { background: rgba(255,255,255,0.14); }
     .progress-fill { height: 100%; border-radius: 999px; transition: width 0.18s ease-out; }
+    .worry-bar {
+      margin-top: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.8);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .worry-bar-text {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .worry-bar-text.placeholder { font-weight: 400; opacity: 0.68; }
+    .worry-bar-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
     .stage-wrap {
       flex: 1;
       min-height: 0;
@@ -84,14 +109,27 @@
       justify-content: center;
     }
     canvas { width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; }
+    .combo-badge {
+      position: absolute;
+      top: 10px;
+      right: 16px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: none;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+      pointer-events: none;
+    }
     .hint-bubble {
       position: absolute;
-      bottom: 14px;
+      bottom: 12px;
       left: 50%;
       transform: translateX(-50%);
-      padding: 7px 16px;
+      padding: 6px 14px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.9);
+      background: rgba(255,255,255,0.92);
       color: #444;
       font-size: 12px;
       white-space: nowrap;
@@ -99,43 +137,44 @@
       box-shadow: 0 4px 16px rgba(0,0,0,0.08);
     }
     .is-dark .hint-bubble { background: rgba(30,30,48,0.92); color: #eee; }
-    .bottom-panel { padding: 8px 18px 22px; z-index: 10; }
+    .bottom-panel { padding: 6px 18px 20px; z-index: 10; }
     .thickness-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 10px 6px 14px;
+      padding: 5px 10px 5px 14px;
       border-radius: 999px;
       background: rgba(255,255,255,0.72);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       font-size: 12px;
     }
     .thickness-tabs { display: flex; gap: 6px; }
     .thickness-tab {
-      padding: 5px 14px;
+      padding: 4px 13px;
       border-radius: 999px;
       cursor: pointer;
       font-weight: 600;
       opacity: 0.72;
     }
     .thickness-tab.selected { opacity: 1; color: #fff; }
-    .action-row { display: flex; gap: 10px; }
-    .btn-recoat, .btn-picker {
-      height: 48px;
+    .action-row { display: flex; gap: 8px; }
+    .btn-recoat, .btn-diy, .btn-picker {
+      height: 46px;
       border-radius: 999px;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      font-size: 15px;
+      gap: 4px;
+      font-size: 14px;
       font-weight: 700;
       cursor: pointer;
       transition: transform 0.12s ease;
     }
-    .btn-recoat:active, .btn-picker:active { transform: scale(0.96); }
+    .btn-recoat:active, .btn-diy:active, .btn-picker:active { transform: scale(0.96); }
     .btn-recoat { flex: 1.3; color: #fff; box-shadow: 0 8px 20px rgba(0,0,0,0.14); }
+    .btn-diy { flex: 0.72; background: rgba(255,255,255,0.86); }
     .btn-picker { flex: 1; background: rgba(255,255,255,0.86); }
-    .is-dark .btn-picker { background: rgba(255,255,255,0.15); color: #f8f6f0; }
+    .is-dark .btn-diy, .is-dark .btn-picker { background: rgba(255,255,255,0.15); color: #f8f6f0; }
 
     /* 抽屉 */
     .drawer-mask {
@@ -161,27 +200,24 @@
       display: flex;
       flex-direction: column;
     }
+    .drawer-sheet.drawer-medium { height: 64%; }
     .drawer-sheet.sheet-dark { background: #1b1b2a; color: #f5f3ee; }
     .drawer-sheet.show { transform: translateY(0); }
     .drawer-header {
-      padding: 18px 20px 10px;
+      padding: 16px 18px 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
     }
-    .drawer-title { font-size: 17px; font-weight: 700; }
-    .drawer-sub { font-size: 12px; opacity: 0.6; margin-top: 2px; }
+    .drawer-title { font-size: 16px; font-weight: 700; }
+    .drawer-sub { font-size: 11px; opacity: 0.6; margin-top: 2px; }
     .drawer-close {
-      width: 30px; height: 30px; border-radius: 50%;
+      width: 28px; height: 28px; border-radius: 50%;
       background: rgba(128,128,128,0.16);
       display: flex; align-items: center; justify-content: center;
       cursor: pointer;
     }
-    .drawer-scroll {
-      flex: 1;
-      overflow-y: auto;
-      padding: 6px 14px 18px;
-    }
+    .drawer-scroll { flex: 1; overflow-y: auto; padding: 6px 14px 18px; }
     .squishy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .squishy-card {
       border-radius: 16px;
@@ -191,30 +227,40 @@
       cursor: pointer;
     }
     .sheet-dark .squishy-card { background: #26263a; }
-    .card-preview {
-      height: 86px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
-    .preview-orb {
-      width: 52px; height: 52px; border-radius: 50%;
-      position: relative; overflow: hidden;
-      border: 2px solid rgba(255,255,255,0.75);
-    }
-    .preview-core-peek {
-      position: absolute; right: -6px; bottom: -6px;
-      width: 26px; height: 26px; border-radius: 50%;
-    }
-    .card-tag {
-      position: absolute; top: 6px; right: 6px;
-      font-size: 10px; font-weight: 600;
-      padding: 2px 7px; border-radius: 999px;
-    }
+    .card-preview { height: 80px; display: flex; align-items: center; justify-content: center; position: relative; }
+    .preview-orb { width: 48px; height: 48px; border-radius: 50%; position: relative; overflow: hidden; border: 2px solid rgba(255,255,255,0.75); }
+    .preview-core-peek { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; border-radius: 50%; }
+    .card-tag { position: absolute; top: 6px; right: 6px; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px; }
     .card-info { padding: 8px 10px 10px; }
     .card-name { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
     .card-desc { font-size: 11px; opacity: 0.65; line-height: 1.35; }
+
+    /* DIY & 烦恼便签 */
+    .diy-section { margin-bottom: 16px; }
+    .diy-label { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+    .swatch-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .swatch-item { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 44px; cursor: pointer; }
+    .swatch-dot { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(128,128,128,0.25); }
+    .swatch-name { font-size: 11px; opacity: 0.8; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip-item { padding: 6px 12px; border-radius: 999px; background: rgba(128,128,128,0.14); font-size: 12px; font-weight: 600; cursor: pointer; }
+    .worry-box { background: rgba(128,128,128,0.08); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
+    .worry-input {
+      width: 100%; height: 38px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid rgba(128,128,128,0.2); background: rgba(255,255,255,0.92);
+      color: #333; font-size: 13px; margin-bottom: 10px; outline: none; user-select: text;
+    }
+    .sheet-dark .worry-input { background: rgba(255,255,255,0.12); color: #fff; }
+    .worry-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .worry-tag { font-size: 11px; padding: 4px 10px; border-radius: 999px; background: rgba(128,128,128,0.14); cursor: pointer; }
+    .worry-btn-row { display: flex; gap: 8px; }
+    .worry-confirm { flex: 1; height: 38px; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .worry-clear { padding: 0 14px; height: 38px; border-radius: 999px; background: rgba(128,128,128,0.18); font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: center; cursor: pointer; }
+    .worry-record { padding: 10px 12px; border-radius: 12px; background: rgba(128,128,128,0.08); margin-bottom: 8px; }
+    .worry-record-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+    .worry-record-text { font-size: 13px; font-weight: 600; text-decoration: line-through; opacity: 0.78; }
+    .worry-record-badge { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: rgba(34,197,94,0.16); color: #16a34a; font-weight: 700; }
+    .worry-record-meta { font-size: 11px; opacity: 0.55; }
   </style>
 </head>
 <body>
@@ -238,16 +284,23 @@
       </div>
 
       <div class="progress-meta">
-        <span id="progressLabel">脆壳完整度</span>
+        <span>脆壳完整度</span>
         <span id="progressPct" style="font-weight:700">100%</span>
       </div>
       <div class="progress-track">
         <div class="progress-fill" id="progressFill" style="width:100%"></div>
       </div>
+
+      <div class="worry-bar" id="worryBar">
+        <span>📝</span>
+        <span class="worry-bar-text placeholder" id="worryBarText">写下今日烦恼，贴在脆皮上一起捏碎</span>
+        <span class="worry-bar-badge" id="worryBarBadge">便签</span>
+      </div>
     </div>
 
     <div class="stage-wrap">
       <canvas id="squishyCanvas"></canvas>
+      <div class="combo-badge" id="comboBadge"></div>
       <div class="hint-bubble" id="hintBubble">👆 用鼠标点击或按住拖动，把脆壳捏碎吧</div>
     </div>
 
@@ -258,26 +311,68 @@
       </div>
       <div class="action-row">
         <div class="btn-recoat" id="recoatBtn">✨ 重新裹脆皮</div>
-        <div class="btn-picker" id="pickerBtn">🎨 换款式 (8)</div>
+        <div class="btn-diy" id="diyBtn">🎨 DIY</div>
+        <div class="btn-picker" id="pickerBtn">🧁 款式</div>
       </div>
     </div>
 
     <div class="drawer-mask" id="drawerMask"></div>
-    <div class="drawer-sheet" id="drawerSheet">
+
+    <!-- 款式抽屉 -->
+    <div class="drawer-sheet" id="pickerSheet">
       <div class="drawer-header">
         <div>
           <div class="drawer-title">选择脆皮捏捏款式</div>
-          <div class="drawer-sub">共 8 种风味与质感，随时切换</div>
+          <div class="drawer-sub" id="pickerSub"></div>
         </div>
-        <div class="drawer-close" id="drawerClose">✕</div>
+        <div class="drawer-close" data-close>✕</div>
+      </div>
+      <div class="drawer-scroll"><div class="squishy-grid" id="squishyGrid"></div></div>
+    </div>
+
+    <!-- DIY 抽屉 -->
+    <div class="drawer-sheet drawer-medium" id="diySheet">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title">DIY 脆皮工坊</div>
+          <div class="drawer-sub">自由搭配脆皮、软芯与撒料，实时生效</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span id="resetDiyBtn" style="font-size:12px;font-weight:600;cursor:pointer;">恢复默认</span>
+          <div class="drawer-close" data-close>✕</div>
+        </div>
       </div>
       <div class="drawer-scroll">
-        <div class="squishy-grid" id="squishyGrid"></div>
+        <div class="diy-section"><div class="diy-label">脆皮配色</div><div class="swatch-row" id="diyShellRow"></div></div>
+        <div class="diy-section"><div class="diy-label">软芯配色</div><div class="swatch-row" id="diyCoreRow"></div></div>
+        <div class="diy-section"><div class="diy-label">表面撒料</div><div class="chip-row" id="diySprinkleRow"></div></div>
+      </div>
+    </div>
+
+    <!-- 烦恼便签抽屉 -->
+    <div class="drawer-sheet" id="worrySheet">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title">📝 烦恼便签</div>
+          <div class="drawer-sub">写下烦恼贴在脆皮上，捏碎它并归档纪念</div>
+        </div>
+        <div class="drawer-close" data-close>✕</div>
+      </div>
+      <div class="drawer-scroll">
+        <div class="worry-box">
+          <input class="worry-input" id="worryInput" maxlength="24" placeholder="写下一句今日烦恼（最多24字）" />
+          <div class="worry-tags" id="worryTags"></div>
+          <div class="worry-btn-row">
+            <div class="worry-confirm" id="worryConfirmBtn">贴到脆皮上，开始捏碎！</div>
+            <div class="worry-clear" id="worryClearBtn">撤下</div>
+          </div>
+        </div>
+        <div class="diy-label" id="worryHistoryTitle">已捏碎的烦恼记录 (0)</div>
+        <div id="worryHistoryList"></div>
       </div>
     </div>
   </div>
 
-  <!-- 复用微信小程序原始数据与引擎文件 -->
   <script>window.module = { exports: {} };</script>
   <script src="/data/squishies.js"></script>
   <script>window.__SQUISHY_DATA__ = window.module.exports; window.module = { exports: {} };</script>
@@ -285,10 +380,16 @@
   <script>
   (function () {
     const EngineClass = window.module.exports;
-    const squishyList = window.__SQUISHY_DATA__.SQUISHY_LIST;
-    const thicknessModes = window.__SQUISHY_DATA__.THICKNESS_MODES;
+    const {
+      SQUISHY_LIST: squishyList,
+      THICKNESS_MODES: thicknessModes,
+      DIY_SHELL_PRESETS: diyShellPresets,
+      DIY_CORE_PRESETS: diyCorePresets,
+      DIY_SPRINKLE_PRESETS: diySprinklePresets,
+      WORRY_QUICK_TAGS: worryQuickTags,
+      applyDiyToSquishy
+    } = window.__SQUISHY_DATA__;
 
-    // 浏览器音频池
     let soundEnabled = true;
     const audioFiles = {
       crack1: '/assets/audio/crack_1.wav',
@@ -301,27 +402,36 @@
     let lastCrackTime = 0;
     let lastSquishTime = 0;
 
-    function playSound(key, vol = 0.85) {
+    function playSound(key, vol = 0.85, rate = 1) {
       if (!soundEnabled) return;
       const a = new Audio(audioFiles[key]);
       a.volume = vol;
+      a.playbackRate = Math.max(0.75, Math.min(1.4, rate));
       a.play().catch(() => {});
     }
 
     let currentSquishy = squishyList[0];
     let currentThicknessId = 'normal';
+    let diy = { shellId: 'default', coreId: 'default', sprinkleId: 'default' };
     let todayCracks = 0;
     let totalCompleted = 0;
+    let activeWorry = '';
+    let worryHistory = JSON.parse(localStorage.getItem('preview_worries') || '[]');
 
     const frame = document.getElementById('phoneFrame');
     const canvas = document.getElementById('squishyCanvas');
     const hintBubble = document.getElementById('hintBubble');
+    const comboBadge = document.getElementById('comboBadge');
     const progressFill = document.getElementById('progressFill');
     const progressPct = document.getElementById('progressPct');
     const drawerMask = document.getElementById('drawerMask');
-    const drawerSheet = document.getElementById('drawerSheet');
+    const pickerSheet = document.getElementById('pickerSheet');
+    const diySheet = document.getElementById('diySheet');
+    const worrySheet = document.getElementById('worrySheet');
 
-    // 给 Canvas 挂载微信小程序同名 RAF 接口
+    document.getElementById('pickerBtn').textContent = `🧁 款式(${squishyList.length})`;
+    document.getElementById('pickerSub').textContent = `共 ${squishyList.length} 种风味与质感，随时切换`;
+
     canvas.requestAnimationFrame = window.requestAnimationFrame.bind(window);
     canvas.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
 
@@ -333,17 +443,19 @@
     ctx.scale(dpr, dpr);
 
     const engine = new EngineClass(canvas, ctx, rect.width, rect.height, {
-      onCrack(style) {
+      onCrack(style, combo) {
         const now = Date.now();
         if (now - lastCrackTime > 45) {
           lastCrackTime = now;
-          playSound(style === 'ice' ? 'crack3' : (Math.random() < 0.5 ? 'crack1' : 'crack2'), 0.88);
+          const rate = Math.min(1.32, 1 + Math.max(0, (combo || 1) - 1) * 0.035);
+          playSound(style === 'ice' ? 'crack3' : (Math.random() < 0.5 ? 'crack1' : 'crack2'), 0.88, rate);
         }
         todayCracks++;
         document.getElementById('todayCracks').textContent = todayCracks;
       },
-      onShatter() {
-        playSound('shatter', 0.92);
+      onShatter(style, combo) {
+        const rate = Math.min(1.28, 1 + Math.max(0, (combo || 1) - 1) * 0.03);
+        playSound('shatter', 0.92, rate);
         todayCracks++;
         document.getElementById('todayCracks').textContent = todayCracks;
       },
@@ -354,13 +466,33 @@
           playSound('squish', 0.55);
         }
       },
+      onCombo(count) {
+        if (count >= 2) {
+          comboBadge.textContent = `🔥 ${count} COMBO`;
+          comboBadge.style.display = 'block';
+        } else {
+          comboBadge.style.display = 'none';
+        }
+      },
       onProgressChange(pct) {
         progressPct.textContent = pct + '%';
         progressFill.style.width = pct + '%';
-        if (pct === 0) {
+        if (pct === 0 && !activeWorry) {
           hintBubble.textContent = '✨ 脆壳已全部捏碎！点击下方「重新裹脆皮」继续';
           hintBubble.style.display = 'block';
         }
+      },
+      onWorryShattered(text) {
+        const now = new Date();
+        const pad = n => (n < 10 ? '0' + n : '' + n);
+        const time = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        worryHistory.unshift({ id: Date.now(), text, squishyName: currentSquishy.name, time });
+        worryHistory = worryHistory.slice(0, 50);
+        localStorage.setItem('preview_worries', JSON.stringify(worryHistory));
+        activeWorry = '';
+        renderWorryUI();
+        hintBubble.textContent = `🎉 烦恼「${text}」已被彻底捏碎！`;
+        hintBubble.style.display = 'block';
       },
       onAllBroken() {
         totalCompleted++;
@@ -368,15 +500,13 @@
       }
     });
 
-    function getHp(id) {
-      return (thicknessModes.find(m => m.id === id) || thicknessModes[1]).hp;
-    }
+    function getHp(id) { return (thicknessModes.find(m => m.id === id) || thicknessModes[1]).hp; }
 
     function applyTheme(sq) {
       currentSquishy = sq;
       const t = sq.theme;
       frame.classList.toggle('is-dark', !!t.darkMode);
-      drawerSheet.classList.toggle('sheet-dark', !!t.darkMode);
+      [pickerSheet, diySheet, worrySheet].forEach(el => el.classList.toggle('sheet-dark', !!t.darkMode));
       frame.style.background = `linear-gradient(180deg, ${t.bgTop} 0%, ${t.bgBottom} 100%)`;
       frame.style.color = t.textColor;
 
@@ -392,9 +522,14 @@
       progressPct.style.color = t.accent;
       progressFill.style.background = `linear-gradient(90deg, ${t.accent}, ${t.accentDark})`;
       document.getElementById('recoatBtn').style.background = `linear-gradient(135deg, ${t.accent}, ${t.accentDark})`;
+      comboBadge.style.background = `linear-gradient(135deg, ${t.accent}, ${t.accentDark})`;
+      document.getElementById('worryConfirmBtn').style.background = `linear-gradient(135deg, ${t.accent}, ${t.accentDark})`;
+      document.getElementById('resetDiyBtn').style.color = t.accent;
 
       renderThicknessTabs();
       renderGrid();
+      renderDiyUI();
+      renderWorryUI();
     }
 
     function renderThicknessTabs() {
@@ -435,34 +570,129 @@
             <div class="card-desc">${item.desc}</div>
           </div>`;
         card.onclick = () => {
+          diy = { shellId: 'default', coreId: 'default', sprinkleId: 'default' };
           applyTheme(item);
           playSound('recoat', 0.75);
-          engine.setSquishy(item, getHp(currentThicknessId));
+          engine.setSquishy(applyDiyToSquishy(item, diy), getHp(currentThicknessId));
           hintBubble.style.display = 'none';
-          closeDrawer();
+          closeAllDrawers();
         };
         grid.appendChild(card);
       });
     }
 
-    // 指针事件（同时支持鼠标与触屏）
+    function renderDiyUI() {
+      const accent = currentSquishy.theme.accent;
+      const shellRow = document.getElementById('diyShellRow');
+      shellRow.innerHTML = '';
+      diyShellPresets.forEach(p => {
+        const el = document.createElement('div');
+        el.className = 'swatch-item';
+        el.innerHTML = `<div class="swatch-dot" style="background:${p.preview};border-color:${diy.shellId === p.id ? accent : 'rgba(128,128,128,0.25)'}"></div><div class="swatch-name">${p.name}</div>`;
+        el.onclick = () => { diy.shellId = p.id; engine.updateStyle(applyDiyToSquishy(currentSquishy, diy)); renderDiyUI(); };
+        shellRow.appendChild(el);
+      });
+
+      const coreRow = document.getElementById('diyCoreRow');
+      coreRow.innerHTML = '';
+      diyCorePresets.forEach(p => {
+        const el = document.createElement('div');
+        el.className = 'swatch-item';
+        el.innerHTML = `<div class="swatch-dot" style="background:${p.preview};border-color:${diy.coreId === p.id ? accent : 'rgba(128,128,128,0.25)'}"></div><div class="swatch-name">${p.name}</div>`;
+        el.onclick = () => { diy.coreId = p.id; engine.updateStyle(applyDiyToSquishy(currentSquishy, diy)); renderDiyUI(); };
+        coreRow.appendChild(el);
+      });
+
+      const spRow = document.getElementById('diySprinkleRow');
+      spRow.innerHTML = '';
+      diySprinklePresets.forEach(p => {
+        const el = document.createElement('div');
+        el.className = 'chip-item';
+        el.textContent = p.name;
+        if (diy.sprinkleId === p.id) { el.style.background = accent; el.style.color = '#fff'; }
+        el.onclick = () => { diy.sprinkleId = p.id; engine.updateStyle(applyDiyToSquishy(currentSquishy, diy)); renderDiyUI(); };
+        spRow.appendChild(el);
+      });
+    }
+
+    function renderWorryUI() {
+      const t = currentSquishy.theme;
+      const barText = document.getElementById('worryBarText');
+      const barBadge = document.getElementById('worryBarBadge');
+      barBadge.style.background = t.accent + '22';
+      barBadge.style.color = t.accent;
+      barBadge.textContent = worryHistory.length > 0 ? `已碎 ${worryHistory.length}` : '便签';
+      if (activeWorry) {
+        barText.textContent = `正在捏碎：「${activeWorry}」`;
+        barText.classList.remove('placeholder');
+        document.getElementById('worryClearBtn').style.display = 'flex';
+      } else {
+        barText.textContent = '写下今日烦恼，贴在脆皮上一起捏碎';
+        barText.classList.add('placeholder');
+        document.getElementById('worryClearBtn').style.display = 'none';
+      }
+
+      const tagsBox = document.getElementById('worryTags');
+      tagsBox.innerHTML = '';
+      worryQuickTags.forEach(tag => {
+        const el = document.createElement('span');
+        el.className = 'worry-tag';
+        el.textContent = '# ' + tag;
+        el.onclick = () => { document.getElementById('worryInput').value = tag; };
+        tagsBox.appendChild(el);
+      });
+
+      document.getElementById('worryHistoryTitle').textContent = `已捏碎的烦恼记录 (${worryHistory.length})`;
+      const listBox = document.getElementById('worryHistoryList');
+      if (worryHistory.length === 0) {
+        listBox.innerHTML = '<div style="text-align:center;padding:24px 0;font-size:12px;opacity:0.55;">还没有捏碎过烦恼哦，写一句试试看~</div>';
+      } else {
+        listBox.innerHTML = worryHistory.map(item => `
+          <div class="worry-record">
+            <div class="worry-record-top">
+              <span class="worry-record-text">${item.text}</span>
+              <span class="worry-record-badge">已粉碎</span>
+            </div>
+            <div class="worry-record-meta">${item.time} · 用「${item.squishyName}」捏碎</div>
+          </div>`).join('');
+      }
+    }
+
+    function openDrawer(sheet) {
+      closeAllDrawers();
+      drawerMask.classList.add('show');
+      sheet.classList.add('show');
+    }
+    function closeAllDrawers() {
+      drawerMask.classList.remove('show');
+      [pickerSheet, diySheet, worrySheet].forEach(el => el.classList.remove('show'));
+    }
+
+    const activePointerIds = new Set();
     function getPos(e) {
       const r = canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     }
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId);
+      activePointerIds.add(e.pointerId);
       hintBubble.style.display = 'none';
       const p = getPos(e);
-      engine.handleTouchStart(p.x, p.y);
+      engine.handleTouchStart(p.x, p.y, e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (e.buttons === 0) return;
+      if (!activePointerIds.has(e.pointerId)) return;
       const p = getPos(e);
-      engine.handleTouchMove(p.x, p.y);
+      engine.handleTouchMove(p.x, p.y, e.pointerId);
     });
-    canvas.addEventListener('pointerup', () => engine.handleTouchEnd());
-    canvas.addEventListener('pointercancel', () => engine.handleTouchEnd());
+    canvas.addEventListener('pointerup', (e) => {
+      activePointerIds.delete(e.pointerId);
+      engine.handleTouchEnd(e.pointerId);
+    });
+    canvas.addEventListener('pointercancel', (e) => {
+      activePointerIds.delete(e.pointerId);
+      engine.handleTouchEnd(e.pointerId);
+    });
 
     document.getElementById('recoatBtn').onclick = () => {
       playSound('recoat', 0.8);
@@ -474,14 +704,42 @@
       e.target.textContent = soundEnabled ? '🔊 音效' : '🔇 静音';
       e.target.classList.toggle('muted', !soundEnabled);
     };
-    function openDrawer() { drawerMask.classList.add('show'); drawerSheet.classList.add('show'); }
-    function closeDrawer() { drawerMask.classList.remove('show'); drawerSheet.classList.remove('show'); }
-    document.getElementById('pickerBtn').onclick = openDrawer;
-    drawerMask.onclick = closeDrawer;
-    document.getElementById('drawerClose').onclick = closeDrawer;
+    document.getElementById('pickerBtn').onclick = () => openDrawer(pickerSheet);
+    document.getElementById('diyBtn').onclick = () => openDrawer(diySheet);
+    document.getElementById('worryBar').onclick = () => {
+      document.getElementById('worryInput').value = activeWorry;
+      openDrawer(worrySheet);
+    };
+    document.getElementById('resetDiyBtn').onclick = () => {
+      diy = { shellId: 'default', coreId: 'default', sprinkleId: 'default' };
+      engine.updateStyle(applyDiyToSquishy(currentSquishy, diy));
+      renderDiyUI();
+    };
+    document.getElementById('worryConfirmBtn').onclick = () => {
+      const val = document.getElementById('worryInput').value.trim();
+      if (!val) return;
+      activeWorry = val;
+      engine.setWorryText(val);
+      if (progressPct.textContent === '0%') {
+        playSound('recoat', 0.8);
+        engine.recoat(true);
+      }
+      renderWorryUI();
+      hintBubble.style.display = 'none';
+      closeAllDrawers();
+    };
+    document.getElementById('worryClearBtn').onclick = () => {
+      activeWorry = '';
+      document.getElementById('worryInput').value = '';
+      engine.setWorryText('');
+      renderWorryUI();
+    };
+
+    drawerMask.onclick = closeAllDrawers;
+    document.querySelectorAll('[data-close]').forEach(el => el.onclick = closeAllDrawers);
 
     applyTheme(currentSquishy);
-    engine.setSquishy(currentSquishy, getHp(currentThicknessId));
+    engine.setSquishy(applyDiyToSquishy(currentSquishy, diy), getHp(currentThicknessId));
     engine.start();
   })();
   </script>

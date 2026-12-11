@@ -476,3 +476,266 @@
   opacity: 0.65;
   line-height: 1.4;
 }
+
+/* 烦恼便签快捷条 */
+.worry-bar {
+  margin-top: 14rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.78);
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.04);
+}
+
+.is-dark .worry-bar {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.worry-bar-icon {
+  font-size: 26rpx;
+}
+
+.worry-bar-text {
+  flex: 1;
+  font-size: 23rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worry-bar-text.placeholder {
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.worry-bar-badge {
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+/* 连击 Combo 徽章 */
+.combo-badge {
+  position: absolute;
+  top: 20rpx;
+  right: 32rpx;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 800;
+  box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+/* DIY 按钮 */
+.btn-diy {
+  flex: 0.75;
+  height: 96rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 26rpx;
+  font-weight: 700;
+  box-shadow: 0 10rpx 24rpx rgba(0, 0, 0, 0.06);
+  transition: transform 0.15s ease;
+}
+
+.btn-diy:active {
+  transform: scale(0.96);
+}
+
+.is-dark .btn-diy {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8f6f0;
+}
+
+/* 抽屉扩展样式 */
+.drawer-medium {
+  height: 62vh;
+}
+
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.reset-link {
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.diy-section {
+  margin-bottom: 32rpx;
+}
+
+.diy-label {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 700;
+  margin-bottom: 16rpx;
+}
+
+.swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18rpx;
+}
+
+.swatch-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  width: 84rpx;
+}
+
+.swatch-dot {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  border: 6rpx solid transparent;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+}
+
+.swatch-name {
+  font-size: 22rpx;
+  opacity: 0.8;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.chip-item {
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+  background: rgba(128, 128, 128, 0.12);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+/* 烦恼便签抽屉内部 */
+.worry-input-box {
+  background: rgba(128, 128, 128, 0.08);
+  border-radius: 24rpx;
+  padding: 22rpx;
+  margin-bottom: 28rpx;
+}
+
+.worry-input {
+  height: 76rpx;
+  padding: 0 22rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.9);
+  color: #333;
+  font-size: 26rpx;
+  margin-bottom: 16rpx;
+}
+
+.sheet-dark .worry-input {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.worry-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+}
+
+.worry-tag-chip {
+  font-size: 22rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.worry-btn-row {
+  display: flex;
+  gap: 14rpx;
+}
+
+.worry-confirm-btn {
+  flex: 1;
+  height: 80rpx;
+  border-radius: 999rpx;
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.worry-clear-btn {
+  padding: 0 28rpx;
+  height: 80rpx;
+  border-radius: 999rpx;
+  background: rgba(128, 128, 128, 0.18);
+  font-size: 24rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.worry-empty {
+  text-align: center;
+  padding: 40rpx 0;
+  font-size: 24rpx;
+  opacity: 0.55;
+}
+
+.worry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding-bottom: 30rpx;
+}
+
+.worry-record {
+  padding: 18rpx 22rpx;
+  border-radius: 20rpx;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.worry-record-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 6rpx;
+}
+
+.worry-record-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+
+.worry-record-badge {
+  font-size: 20rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(34, 197, 94, 0.16);
+  color: #16a34a;
+  font-weight: 700;
+}
+
+.worry-record-meta {
+  font-size: 21rpx;
+  opacity: 0.55;
+}

@@ -20,9 +20,12 @@ class SquishyEngine {
     this.onSquish = options.onSquish || (() => {});
     this.onProgressChange = options.onProgressChange || (() => {});
     this.onAllBroken = options.onAllBroken || (() => {});
+    this.onCombo = options.onCombo || (() => {});
+    this.onWorryShattered = options.onWorryShattered || (() => {});
 
     this.squishy = null;
     this.thicknessHp = 2;
+    this.worryText = '';
 
     this.points = [];
     this.tiles = [];
@@ -31,14 +34,13 @@ class SquishyEngine {
     this.popTexts = [];
     this.sprinkles = [];
 
-    this.pointer = {
-      active: false,
-      x: this.cx,
-      y: this.cy,
-      prevX: this.cx,
-      prevY: this.cy,
-      pressTime: 0
-    };
+    // 连击 Combo 与屏幕微震动状态
+    this.comboCount = 0;
+    this.lastComboTime = 0;
+    this.shakePower = 0;
+
+    // 支持多指触控的指针表（key 为 touch.identifier / pointerId）
+    this.pointers = new Map();
 
     // 整体果冻弹性缩放状态
     this.scaleX = 1;
@@ -82,6 +84,17 @@ class SquishyEngine {
     }
   }
 
+  setWorryText(text) {
+    this.worryText = (text || '').trim();
+  }
+
+  // 实时更新 DIY 配色/撒料，保留当前脆壳完整度
+  updateStyle(squishy) {
+    this.squishy = squishy;
+    this._buildSprinkles(squishy);
+    this.shineProgress = 0;
+  }
+
   recoat(withAnimation = true) {
     if (!this.squishy) return;
     this.allBrokenTriggered = false;
@@ -118,13 +131,15 @@ class SquishyEngine {
     }
   }
 
-  handleTouchStart(x, y) {
-    this.pointer.active = true;
-    this.pointer.x = x;
-    this.pointer.y = y;
-    this.pointer.prevX = x;
-    this.pointer.prevY = y;
-    this.pointer.pressTime = Date.now();
+  handleTouchStart(x, y, id = 0) {
+    this.pointers.set(id, {
+      id,
+      x,
+      y,
+      prevX: x,
+      prevY: y,
+      pressTime: Date.now()
+    });
 
     if (!this._isPointInside(x, y, 1.08)) return;
 
@@ -136,31 +151,39 @@ class SquishyEngine {
     this._hitShellAt(x, y, 42, true);
   }
 
-  handleTouchMove(x, y) {
-    if (!this.pointer.active) return;
-    const dx = x - this.pointer.prevX;
-    const dy = y - this.pointer.prevY;
+  handleTouchMove(x, y, id = 0) {
+    const ptr = this.pointers.get(id);
+    if (!ptr) return;
+    const dx = x - ptr.prevX;
+    const dy = y - ptr.prevY;
     const dist = Math.hypot(dx, dy);
 
-    this.pointer.x = x;
-    this.pointer.y = y;
+    ptr.x = x;
+    ptr.y = y;
 
     if (dist > 6 && this._isPointInside(x, y, 1.06)) {
       this._applyDragForce(x, y, dx, dy);
       if (dist > 14) {
         this._hitShellAt(x, y, 34, false);
-        this.pointer.prevX = x;
-        this.pointer.prevY = y;
+        ptr.prevX = x;
+        ptr.prevY = y;
       }
     }
   }
 
-  handleTouchEnd() {
-    if (this.pointer.active) {
+  handleTouchEnd(id) {
+    if (id === undefined) {
+      if (this.pointers.size > 0) {
+        this.scaleVx -= 0.03;
+        this.scaleVy += 0.03;
+      }
+      this.pointers.clear();
+      return;
+    }
+    if (this.pointers.delete(id)) {
       this.scaleVx -= 0.03;
       this.scaleVy += 0.03;
     }
-    this.pointer.active = false;
   }
 
   // 根据造型生成 48 个闭合轮廓控制点
@@ -225,6 +248,31 @@ class SquishyEngine {
         // 暗黑八角圆润宝石
         const oct = 1 + 0.06 * Math.cos(8 * a + Math.PI / 8);
         r = R * 0.97 * oct;
+      } else if (shape === 'bear') {
+        // 小熊饼干：圆润熊脸 + 顶部左右两只圆耳朵
+        const leftEar = Math.exp(-Math.pow(this._angleDiff(a, -Math.PI * 0.74) / 0.24, 2)) * 0.25;
+        const rightEar = Math.exp(-Math.pow(this._angleDiff(a, -Math.PI * 0.26) / 0.24, 2)) * 0.25;
+        const cheeks = Math.exp(-Math.pow(this._angleDiff(a, Math.PI * 0.14) / 0.35, 2)) * 0.06 +
+          Math.exp(-Math.pow(this._angleDiff(a, Math.PI * 0.86) / 0.35, 2)) * 0.06;
+        r = R * (0.88 + leftEar + rightEar + cheeks);
+        oy = R * 0.05;
+      } else if (shape === 'tanghulu') {
+        // 冰糖葫芦：上下双果葫芦轮廓（腰部微收）
+        const waist = 1 - 0.2 * Math.exp(-Math.pow(Math.sin(a) / 0.35, 2));
+        const rx = R * 0.86 * waist;
+        const ry = R * 1.12;
+        const x = this.cx + Math.cos(a) * rx;
+        const y = this.cy + Math.sin(a) * ry;
+        this.points.push({ angle: a, restX: x, restY: y, x, y, vx: 0, vy: 0 });
+        continue;
+      } else if (shape === 'lava_mochi') {
+        // 爆浆流心麻薯：圆鼓鼓的胖麻薯
+        const rx = R * 1.04;
+        const ry = R * 0.92;
+        const x = this.cx + Math.cos(a) * rx;
+        const y = this.cy + Math.sin(a) * ry + R * 0.02;
+        this.points.push({ angle: a, restX: x, restY: y, x, y, vx: 0, vy: 0 });
+        continue;
       }
 
       const x = this.cx + Math.cos(a) * r + ox;
@@ -374,14 +422,36 @@ class SquishyEngine {
       }
     }
 
+    if (shatteredAny || crackedAny) {
+      const now = Date.now();
+      if (now - this.lastComboTime <= 1150) {
+        this.comboCount += 1;
+      } else {
+        this.comboCount = 1;
+      }
+      this.lastComboTime = now;
+      this.onCombo(this.comboCount);
+
+      // 屏幕微震动：随连击适度增强，封顶 5.5px 保持舒适
+      const baseShake = shatteredAny ? 3.2 : 1.8;
+      this.shakePower = Math.min(5.5, Math.max(this.shakePower, baseShake + Math.min(2.2, this.comboCount * 0.28)));
+    }
+
     if (shatteredAny) {
-      this.onShatter(this.squishy.soundStyle);
-      this._spawnPopText(x, y - 16, POP_WORDS[Math.floor(Math.random() * POP_WORDS.length)]);
+      this.onShatter(this.squishy.soundStyle, this.comboCount);
+      const label = this.comboCount >= 3
+        ? `x${this.comboCount} ${this.comboCount >= 6 ? '超爽!' : '连击!'}`
+        : POP_WORDS[Math.floor(Math.random() * POP_WORDS.length)];
+      this._spawnPopText(x, y - 16, label, this.comboCount >= 3);
+      if (this.comboCount >= 4) {
+        this._spawnShards(x, y, 3);
+      }
       this._emitProgress();
       this._checkAllBroken();
     } else if (crackedAny) {
-      this.onCrack(this.squishy.soundStyle);
-      this._spawnPopText(x, y - 12, '咔嚓');
+      this.onCrack(this.squishy.soundStyle, this.comboCount);
+      const label = this.comboCount >= 4 ? `x${this.comboCount} 咔嚓!` : '咔嚓';
+      this._spawnPopText(x, y - 12, label, this.comboCount >= 4);
       this._emitProgress();
     } else {
       // 已经捏到软芯，触发软泥揉捏反馈
@@ -394,12 +464,20 @@ class SquishyEngine {
     const remain = this.tiles.filter((t) => !t.broken).length;
     if (remain === 0) {
       this.allBrokenTriggered = true;
+      this.shakePower = 5.5;
       // 庆祝彩片爆发
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2;
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
         this._spawnShards(this.cx + Math.cos(a) * 30, this.cy + Math.sin(a) * 30, 1);
       }
-      this._spawnPopText(this.cx, this.cy - 20, '完美捏碎!');
+      if (this.worryText) {
+        const crushed = this.worryText;
+        this.worryText = '';
+        this._spawnPopText(this.cx, this.cy - 20, '烦恼已捏碎!', true);
+        this.onWorryShattered(crushed);
+      } else {
+        this._spawnPopText(this.cx, this.cy - 20, '完美捏碎!', true);
+      }
       this.onAllBroken();
     }
   }
@@ -443,14 +521,15 @@ class SquishyEngine {
     }
   }
 
-  _spawnPopText(x, y, text) {
+  _spawnPopText(x, y, text, isCombo = false) {
     this.popTexts.push({
       x: x + (Math.random() - 0.5) * 24,
       y,
       text,
-      vy: -55,
+      vy: isCombo ? -68 : -55,
       alpha: 1,
-      scale: 0.7
+      scale: isCombo ? 0.85 : 0.7,
+      isCombo
     });
     if (this.popTexts.length > 10) {
       this.popTexts.shift();
@@ -519,16 +598,18 @@ class SquishyEngine {
       let fx = (targetX - p.x) * stiffness;
       let fy = (targetY - p.y) * stiffness;
 
-      if (this.pointer.active) {
-        const dx = p.x - this.pointer.x;
-        const dy = p.y - this.pointer.y;
-        const dist = Math.hypot(dx, dy) || 1;
+      if (this.pointers.size > 0) {
         const rad = this.baseRadius * 0.9;
-        if (dist < rad) {
-          const push = (1 - dist / rad) * 1600;
-          fx += (dx / dist) * push;
-          fy += (dy / dist) * push;
-        }
+        this.pointers.forEach((ptr) => {
+          const dx = p.x - ptr.x;
+          const dy = p.y - ptr.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < rad) {
+            const push = (1 - dist / rad) * 1600;
+            fx += (dx / dist) * push;
+            fy += (dy / dist) * push;
+          }
+        });
       }
 
       const prev = this.points[(i - 1 + n) % n];
@@ -554,9 +635,10 @@ class SquishyEngine {
       }
     }
 
-    // 2. 整体 Q 弹缩放（稳定阻尼 + 限幅）
-    const targetSX = this.pointer.active ? 1.045 : 1.0;
-    const targetSY = this.pointer.active ? 0.955 : 1.0;
+    // 2. 整体 Q 弹缩放（稳定阻尼 + 限幅，多指按压时形变更饱满）
+    const activeCount = Math.min(3, this.pointers.size);
+    const targetSX = activeCount > 0 ? 1 + 0.035 * activeCount : 1.0;
+    const targetSY = activeCount > 0 ? 1 - 0.035 * activeCount : 1.0;
     const scaleDamp = Math.pow(0.03, step);
     this.scaleVx = (this.scaleVx + (targetSX - this.scaleX) * 260 * step) * scaleDamp;
     this.scaleVy = (this.scaleVy + (targetSY - this.scaleY) * 260 * step) * scaleDamp;
@@ -606,9 +688,20 @@ class SquishyEngine {
       const pt = this.popTexts[i];
       pt.y += pt.vy * dt;
       pt.vy *= 0.94;
-      pt.scale += (1.08 - pt.scale) * dt * 10;
+      pt.scale += ((pt.isCombo ? 1.2 : 1.08) - pt.scale) * dt * 10;
       pt.alpha -= dt * 1.4;
       if (pt.alpha <= 0) this.popTexts.splice(i, 1);
+    }
+
+    // 8. 屏幕微震动衰减 & 连击超时重置
+    if (this.shakePower > 0.05) {
+      this.shakePower *= Math.pow(0.001, dt);
+    } else {
+      this.shakePower = 0;
+    }
+    if (this.comboCount > 0 && Date.now() - this.lastComboTime > 1400) {
+      this.comboCount = 0;
+      this.onCombo(0);
     }
   }
 
@@ -637,6 +730,14 @@ class SquishyEngine {
 
     const { core, shell, shape, theme } = this.squishy;
     const R = this.baseRadius;
+
+    // 屏幕微震动偏移
+    ctx.save();
+    if (this.shakePower > 0.1) {
+      const sx = (Math.random() - 0.5) * 2 * this.shakePower;
+      const sy = (Math.random() - 0.5) * 2 * this.shakePower;
+      ctx.translate(sx, sy);
+    }
 
     // 1. 底部柔和投影
     ctx.save();
@@ -679,9 +780,13 @@ class SquishyEngine {
     // 裁剪内部区域绘制软芯细节 + 脆壳区块
     ctx.clip();
 
-    // 专属软芯装饰（如猫爪肉垫）
+    // 专属软芯装饰（猫爪肉垫 / 小熊五官 / 爆浆流心）
     if (shape === 'paw') {
       this._drawPawPads(ctx, core.padColor);
+    } else if (shape === 'bear') {
+      this._drawBearFace(ctx, core.padColor);
+    } else if (shape === 'lava_mochi') {
+      this._drawLavaCenter(ctx, core.lavaColor || '#FF9F1C');
     }
 
     // 软芯水润高光
@@ -690,22 +795,24 @@ class SquishyEngine {
     ctx.fillStyle = core.glossColor;
     ctx.fill();
 
-    // 按压指尖凹陷柔和阴影
-    if (this.pointer.active) {
-      const indentGrad = ctx.createRadialGradient(
-        this.pointer.x,
-        this.pointer.y,
-        4,
-        this.pointer.x,
-        this.pointer.y,
-        52
-      );
-      indentGrad.addColorStop(0, 'rgba(0, 0, 0, 0.18)');
-      indentGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = indentGrad;
-      ctx.beginPath();
-      ctx.arc(this.pointer.x, this.pointer.y, 52, 0, Math.PI * 2);
-      ctx.fill();
+    // 按压指尖凹陷柔和阴影（支持多指同时显示）
+    if (this.pointers.size > 0) {
+      this.pointers.forEach((ptr) => {
+        const indentGrad = ctx.createRadialGradient(
+          ptr.x,
+          ptr.y,
+          4,
+          ptr.x,
+          ptr.y,
+          52
+        );
+        indentGrad.addColorStop(0, 'rgba(0, 0, 0, 0.18)');
+        indentGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = indentGrad;
+        ctx.beginPath();
+        ctx.arc(ptr.x, ptr.y, 52, 0, Math.PI * 2);
+        ctx.fill();
+      });
     }
 
     // 2.2 绘制未碎裂的脆壳层（带重新裹脆皮从上而下的流幕裁剪）
@@ -781,6 +888,11 @@ class SquishyEngine {
 
     // 脆壳表面装饰点（仅绘制在尚未碎裂的区块上）
     this._drawSprinkles(ctx);
+
+    // 烦恼便签贴纸（贴在脆壳表层，随脆壳完整度渐隐并被捏碎）
+    if (this.worryText) {
+      this._drawWorryNote(ctx, R);
+    }
 
     // 脆壳表层通透玻璃高光
     ctx.globalAlpha = 0.52;
@@ -873,7 +985,7 @@ class SquishyEngine {
       ctx.translate(pt.x, pt.y);
       ctx.scale(pt.scale, pt.scale);
       ctx.globalAlpha = Math.max(0, pt.alpha);
-      ctx.font = 'bold 20px sans-serif';
+      ctx.font = pt.isCombo ? 'bold 23px sans-serif' : 'bold 20px sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
       ctx.strokeStyle = theme.darkMode ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.92)';
@@ -882,6 +994,91 @@ class SquishyEngine {
       ctx.fillText(pt.text, 0, 0);
       ctx.restore();
     }
+
+    ctx.restore(); // 结束微震动
+  }
+
+  _drawBearFace(ctx, muzzleColor) {
+    const R = this.baseRadius;
+    ctx.save();
+    // 浅色小嘴周
+    ctx.fillStyle = muzzleColor || '#FFE5C4';
+    ctx.beginPath();
+    ctx.ellipse(this.cx, this.cy + R * 0.14, R * 0.28, R * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 圆眼睛
+    ctx.fillStyle = '#4A2B1B';
+    ctx.beginPath();
+    ctx.arc(this.cx - R * 0.22, this.cy - R * 0.06, R * 0.065, 0, Math.PI * 2);
+    ctx.arc(this.cx + R * 0.22, this.cy - R * 0.06, R * 0.065, 0, Math.PI * 2);
+    ctx.fill();
+    // 鼻子
+    ctx.beginPath();
+    ctx.ellipse(this.cx, this.cy + R * 0.08, R * 0.08, R * 0.055, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 腮红
+    ctx.fillStyle = 'rgba(255, 120, 140, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(this.cx - R * 0.36, this.cy + R * 0.08, R * 0.11, R * 0.065, 0, 0, Math.PI * 2);
+    ctx.ellipse(this.cx + R * 0.36, this.cy + R * 0.08, R * 0.11, R * 0.065, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawLavaCenter(ctx, lavaColor) {
+    const R = this.baseRadius;
+    ctx.save();
+    const grad = ctx.createRadialGradient(this.cx, this.cy, R * 0.04, this.cx, this.cy, R * 0.45);
+    grad.addColorStop(0, '#FFD166');
+    grad.addColorStop(0.6, lavaColor);
+    grad.addColorStop(1, 'rgba(255, 159, 28, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(this.cx, this.cy, R * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawWorryNote(ctx, R) {
+    const total = this.tiles.length || 1;
+    const intact = this.tiles.filter((t) => !t.broken).length;
+    const ratio = intact / total;
+    if (ratio <= 0) return;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.28, ratio * 0.92);
+    const label = this.worryText.length > 12 ? this.worryText.slice(0, 12) + '…' : this.worryText;
+    ctx.font = 'bold 15px sans-serif';
+    const textW = Math.min(R * 1.45, ctx.measureText(label).width + 26);
+    const boxH = 34;
+    const bx = this.cx - textW / 2;
+    const by = this.cy - boxH / 2;
+
+    // 淡黄便签贴纸底
+    ctx.fillStyle = 'rgba(255, 250, 224, 0.9)';
+    ctx.strokeStyle = 'rgba(180, 130, 60, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const r = 10;
+    ctx.moveTo(bx + r, by);
+    ctx.lineTo(bx + textW - r, by);
+    ctx.quadraticCurveTo(bx + textW, by, bx + textW, by + r);
+    ctx.lineTo(bx + textW, by + boxH - r);
+    ctx.quadraticCurveTo(bx + textW, by + boxH, bx + textW - r, by + boxH);
+    ctx.lineTo(bx + r, by + boxH);
+    ctx.quadraticCurveTo(bx, by + boxH, bx, by + boxH - r);
+    ctx.lineTo(bx, by + r);
+    ctx.quadraticCurveTo(bx, by, bx + r, by);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 烦恼文字
+    ctx.fillStyle = '#5C3A14';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, this.cx, this.cy + 1);
+    ctx.restore();
   }
 
   _drawPawPads(ctx, padColor) {
@@ -908,6 +1105,7 @@ class SquishyEngine {
 
   _drawSprinkles(ctx) {
     const type = this.squishy.shell.sprinkleType;
+    if (type === 'none') return;
     ctx.save();
     for (let i = 0; i < this.sprinkles.length; i++) {
       const sp = this.sprinkles[i];

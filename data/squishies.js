@@ -251,6 +251,101 @@ const SQUISHY_LIST = [
       sprinkleType: 'gold',
       opacity: 0.96
     }
+  },
+  {
+    id: 'bear_cookie',
+    name: '焦糖小熊饼干',
+    tag: '萌趣烘焙',
+    desc: '憨态小熊曲奇软芯，裹上焦糖黄油脆衣与可可豆',
+    shape: 'bear',
+    soundStyle: 'crisp',
+    theme: {
+      bgTop: '#FFF7EC',
+      bgBottom: '#F7E2C6',
+      accent: '#C67B3E',
+      accentDark: '#9A5621',
+      textColor: '#523018',
+      subTextColor: '#8E6444',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#F5C891',
+      outerColor: '#D69454',
+      padColor: '#FFE5C4',
+      glossColor: 'rgba(255, 248, 232, 0.52)'
+    },
+    shell: {
+      baseColor: '#E5A35C',
+      edgeColor: '#B86E2A',
+      crackDark: '#733D0E',
+      crackLight: '#FFE6BF',
+      shardColors: ['#E5A35C', '#C9803B', '#FFE2B5', '#6B3A1E'],
+      sprinkleType: 'strawberry',
+      opacity: 0.95
+    }
+  },
+  {
+    id: 'ruby_tanghulu',
+    name: '晶莹冰糖葫芦',
+    tag: '国潮冰脆',
+    desc: '酸甜山楂果冻双球，外裹透明琉璃冰糖脆壳',
+    shape: 'tanghulu',
+    soundStyle: 'ice',
+    theme: {
+      bgTop: '#FFF2F2',
+      bgBottom: '#FFD8D8',
+      accent: '#E11D48',
+      accentDark: '#BE123C',
+      textColor: '#5C1625',
+      subTextColor: '#9E4C5E',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#FF6B7B',
+      outerColor: '#D92642',
+      glossColor: 'rgba(255, 255, 255, 0.65)'
+    },
+    shell: {
+      baseColor: '#FFE8EC',
+      edgeColor: '#FFA8B8',
+      crackDark: '#E11D48',
+      crackLight: '#FFFFFF',
+      shardColors: ['#FFFFFF', '#FFE4E8', '#FF9EAD', '#F43F5E'],
+      sprinkleType: 'ice',
+      opacity: 0.72
+    }
+  },
+  {
+    id: 'lava_mochi',
+    name: '爆浆流心麻薯',
+    tag: '人气爆款',
+    desc: '软糯拉丝奶香麻薯藏着咸蛋黄流心，外层酥脆白巧',
+    shape: 'lava_mochi',
+    soundStyle: 'crisp',
+    theme: {
+      bgTop: '#FFFBF0',
+      bgBottom: '#FDECC8',
+      accent: '#EA8C1E',
+      accentDark: '#C26A0A',
+      textColor: '#573610',
+      subTextColor: '#967142',
+      darkMode: false
+    },
+    core: {
+      innerColor: '#FFF7E0',
+      outerColor: '#F3DCAC',
+      lavaColor: '#FF9F1C',
+      glossColor: 'rgba(255, 255, 255, 0.6)'
+    },
+    shell: {
+      baseColor: '#FFF5E1',
+      edgeColor: '#EBD3A7',
+      crackDark: '#B88D4C',
+      crackLight: '#FFFFFF',
+      shardColors: ['#FFF5E1', '#F5DFB5', '#FFB703', '#FFFFFF'],
+      sprinkleType: 'gold',
+      opacity: 0.94
+    }
   }
 ];
 
@@ -260,7 +355,134 @@ const THICKNESS_MODES = [
   { id: 'thick', label: '厚脆', hp: 3, desc: '多重咔嚓，深度解压' }
 ];
 
+const DIY_SHELL_PRESETS = [
+  { id: 'default', name: '原味', preview: 'linear-gradient(135deg,#fff,#ddd)' },
+  {
+    id: 'white_choco',
+    name: '白巧',
+    preview: '#FFF8F0',
+    shell: {
+      baseColor: '#FFF8F0',
+      edgeColor: '#F0DBC2',
+      crackDark: '#C99B7B',
+      crackLight: '#FFFFFF',
+      shardColors: ['#FFF8F0', '#F5E2CC', '#FFD6E3'],
+      opacity: 0.95
+    }
+  },
+  {
+    id: 'dark_choco',
+    name: '黑巧',
+    preview: '#4B281A',
+    shell: {
+      baseColor: '#4B281A',
+      edgeColor: '#2B140B',
+      crackDark: '#160803',
+      crackLight: '#8E5A42',
+      shardColors: ['#4B281A', '#361B10', '#70402B'],
+      opacity: 0.97
+    }
+  },
+  {
+    id: 'strawberry',
+    name: '草莓',
+    preview: '#FF9EBB',
+    shell: {
+      baseColor: '#FFB3C9',
+      edgeColor: '#F06A93',
+      crackDark: '#B53860',
+      crackLight: '#FFF0F5',
+      shardColors: ['#FFB3C9', '#FF85AB', '#FFE0EA'],
+      opacity: 0.94
+    }
+  },
+  {
+    id: 'matcha',
+    name: '抹茶',
+    preview: '#7CB369',
+    shell: {
+      baseColor: '#84BD70',
+      edgeColor: '#568B46',
+      crackDark: '#335927',
+      crackLight: '#DFF5D0',
+      shardColors: ['#84BD70', '#649B52', '#C9E8B8'],
+      opacity: 0.94
+    }
+  },
+  {
+    id: 'ice_glass',
+    name: '冰壳',
+    preview: '#B8E6FF',
+    shell: {
+      baseColor: '#D6F0FF',
+      edgeColor: '#8CCDF8',
+      crackDark: '#4D9AD1',
+      crackLight: '#FFFFFF',
+      shardColors: ['#E6F7FF', '#B3E5FC', '#FFFFFF'],
+      opacity: 0.76
+    }
+  },
+  {
+    id: 'obsidian',
+    name: '黑金',
+    preview: '#2A2A3B',
+    shell: {
+      baseColor: '#2A2A3B',
+      edgeColor: '#14141F',
+      crackDark: '#07070C',
+      crackLight: '#F7CE68',
+      shardColors: ['#2E2E42', '#1B1B29', '#F5C451'],
+      opacity: 0.96
+    }
+  }
+];
+
+const DIY_CORE_PRESETS = [
+  { id: 'default', name: '原味', preview: 'linear-gradient(135deg,#fff,#ddd)' },
+  { id: 'pink', name: '粉桃', preview: '#FF8FB3', core: { innerColor: '#FFABC7', outerColor: '#FF6B9A' } },
+  { id: 'taro', name: '香芋', preview: '#B794F4', core: { innerColor: '#D6BCFA', outerColor: '#8B7CF6' } },
+  { id: 'pudding', name: '布丁', preview: '#FCD34D', core: { innerColor: '#FFF1A8', outerColor: '#F59E0B' } },
+  { id: 'mint', name: '薄荷', preview: '#6EE7B7', core: { innerColor: '#A7F3D0', outerColor: '#34D399' } },
+  { id: 'cocoa', name: '可可', preview: '#C97B3E', core: { innerColor: '#E8A86B', outerColor: '#A65B26' } }
+];
+
+const DIY_SPRINKLE_PRESETS = [
+  { id: 'default', name: '默认' },
+  { id: 'none', name: '无撒料' },
+  { id: 'rainbow', name: '彩糖针' },
+  { id: 'strawberry', name: '果粒碎' },
+  { id: 'gold', name: '金箔星芒' },
+  { id: 'ice', name: '冰晶闪片' }
+];
+
+const WORRY_QUICK_TAGS = ['加班好累', 'DDL焦虑', '不想早起', '水逆退散', '方案又改了', '失眠多梦'];
+
+function applyDiyToSquishy(baseSquishy, diy = {}) {
+  if (!baseSquishy) return baseSquishy;
+  const shellPreset = DIY_SHELL_PRESETS.find((p) => p.id === diy.shellId);
+  const corePreset = DIY_CORE_PRESETS.find((p) => p.id === diy.coreId);
+  const sprinkleId = diy.sprinkleId && diy.sprinkleId !== 'default' ? diy.sprinkleId : baseSquishy.shell.sprinkleType;
+
+  return {
+    ...baseSquishy,
+    core: {
+      ...baseSquishy.core,
+      ...(corePreset && corePreset.core ? corePreset.core : {})
+    },
+    shell: {
+      ...baseSquishy.shell,
+      ...(shellPreset && shellPreset.shell ? shellPreset.shell : {}),
+      sprinkleType: sprinkleId
+    }
+  };
+}
+
 module.exports = {
   SQUISHY_LIST,
-  THICKNESS_MODES
+  THICKNESS_MODES,
+  DIY_SHELL_PRESETS,
+  DIY_CORE_PRESETS,
+  DIY_SPRINKLE_PRESETS,
+  WORRY_QUICK_TAGS,
+  applyDiyToSquishy
 };
