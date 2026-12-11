@@ -26,10 +26,12 @@ class SquishyEngine {
     this.squishy = null;
     this.thicknessHp = 2;
     this.worryText = '';
+    this.bagEnabled = false;
 
     this.points = [];
     this.tiles = [];
     this.shards = [];
+    this.bagShards = [];
     this.ripples = [];
     this.popTexts = [];
     this.sprinkles = [];
@@ -63,6 +65,7 @@ class SquishyEngine {
     this.thicknessHp = thicknessHp;
     this.allBrokenTriggered = false;
     this.shards = [];
+    this.bagShards = [];
     this.popTexts = [];
     this.ripples = [];
     this.scaleX = 1;
@@ -88,6 +91,13 @@ class SquishyEngine {
     this.worryText = (text || '').trim();
   }
 
+  setBagEnabled(enabled) {
+    this.bagEnabled = !!enabled;
+    if (!this.bagEnabled) {
+      this.bagShards = [];
+    }
+  }
+
   // 实时更新 DIY 配色/撒料，保留当前脆壳完整度
   updateStyle(squishy) {
     this.squishy = squishy;
@@ -98,6 +108,7 @@ class SquishyEngine {
   recoat(withAnimation = true) {
     if (!this.squishy) return;
     this.allBrokenTriggered = false;
+    this.bagShards = [];
     this._buildShellTiles(this.squishy.shape, this.thicknessHp);
     this.recoatProgress = withAnimation ? 0 : 1;
     this.shineProgress = 0;
@@ -504,20 +515,38 @@ class SquishyEngine {
         verts.push({ x: Math.cos(va) * vr, y: Math.sin(va) * vr });
       }
 
-      this.shards.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 90,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 12,
-        alpha: 1,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        verts
-      });
+      if (this.bagEnabled) {
+        // 套袋模式：碎屑留在袋子内部，不会消失，可被揉捏混合
+        this.bagShards.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed * 0.55,
+          vy: Math.sin(angle) * speed * 0.55,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 8,
+          alpha: 0.95,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          verts
+        });
+      } else {
+        this.shards.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 90,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 12,
+          alpha: 1,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          verts
+        });
+      }
     }
     if (this.shards.length > 90) {
       this.shards.splice(0, this.shards.length - 90);
+    }
+    if (this.bagShards.length > 140) {
+      this.bagShards.splice(0, this.bagShards.length - 140);
     }
   }
 
@@ -552,6 +581,21 @@ class SquishyEngine {
         p.vy += ((dy / dist) * 0.85 - (toCenterY / cLen) * 0.35) * strength * 14 * factor;
       }
     }
+    if (this.bagEnabled && this.bagShards.length > 0) {
+      const bagInf = this.baseRadius * 0.75;
+      for (let i = 0; i < this.bagShards.length; i++) {
+        const s = this.bagShards[i];
+        const dx = s.x - px;
+        const dy = s.y - py;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < bagInf) {
+          const f = (1 - dist / bagInf) * strength * 10;
+          s.vx += (dx / dist) * f;
+          s.vy += (dy / dist) * f;
+          s.vrot += (Math.random() - 0.5) * 6;
+        }
+      }
+    }
   }
 
   _applyDragForce(px, py, mvx, mvy) {
@@ -563,6 +607,19 @@ class SquishyEngine {
         const factor = Math.pow(1 - dist / influence, 1.5);
         p.vx += mvx * 7.5 * factor;
         p.vy += mvy * 7.5 * factor;
+      }
+    }
+    if (this.bagEnabled && this.bagShards.length > 0) {
+      const bagInf = this.baseRadius * 0.85;
+      for (let i = 0; i < this.bagShards.length; i++) {
+        const s = this.bagShards[i];
+        const dist = Math.hypot(s.x - px, s.y - py);
+        if (dist < bagInf) {
+          const factor = Math.pow(1 - dist / bagInf, 1.2);
+          s.vx += mvx * 11 * factor;
+          s.vy += mvy * 11 * factor;
+          s.vrot += (mvx - mvy) * 0.08 * factor;
+        }
       }
     }
   }
@@ -672,6 +729,31 @@ class SquishyEngine {
       s.alpha -= dt * 1.15;
       if (s.alpha <= 0) {
         this.shards.splice(i, 1);
+      }
+    }
+
+    // 5.2 套袋模式：袋内碎屑受微重力 + 粘滞阻尼 + 袋壁边界反弹，可揉捏混合
+    if (this.bagEnabled && this.bagShards.length > 0) {
+      const halfW = this.baseRadius * 1.06;
+      const halfH = this.baseRadius * 1.12;
+      const damp = Math.pow(0.08, dt);
+      for (let i = 0; i < this.bagShards.length; i++) {
+        const s = this.bagShards[i];
+        s.vy += 45 * dt; // 袋内轻微下沉感
+        s.vx *= damp;
+        s.vy *= damp;
+        s.vrot *= damp;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.rot += s.vrot * dt;
+
+        // 限制在半透明袋子内部边界
+        const dx = s.x - this.cx;
+        const dy = s.y - this.cy;
+        if (dx < -halfW) { s.x = this.cx - halfW; s.vx = Math.abs(s.vx) * 0.45; }
+        else if (dx > halfW) { s.x = this.cx + halfW; s.vx = -Math.abs(s.vx) * 0.45; }
+        if (dy < -halfH) { s.y = this.cy - halfH; s.vy = Math.abs(s.vy) * 0.45; }
+        else if (dy > halfH) { s.y = this.cy + halfH; s.vy = -Math.abs(s.vy) * 0.45; }
       }
     }
 
@@ -957,25 +1039,34 @@ class SquishyEngine {
       ctx.restore();
     }
 
-    // 4. 飞溅的脆皮碎片粒子
-    for (let i = 0; i < this.shards.length; i++) {
-      const s = this.shards[i];
-      ctx.save();
-      ctx.translate(s.x, s.y);
-      ctx.rotate(s.rot);
-      ctx.globalAlpha = Math.max(0, s.alpha);
-      ctx.beginPath();
-      s.verts.forEach((v, idx) => {
-        if (idx === 0) ctx.moveTo(v.x, v.y);
-        else ctx.lineTo(v.x, v.y);
-      });
-      ctx.closePath();
-      ctx.fillStyle = s.color;
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.restore();
+    // 4. 飞溅的脆皮碎片粒子（普通模式） + 袋内混合碎屑（套袋模式）
+    const drawShardList = (list) => {
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot);
+        ctx.globalAlpha = Math.max(0, s.alpha);
+        ctx.beginPath();
+        s.verts.forEach((v, idx) => {
+          if (idx === 0) ctx.moveTo(v.x, v.y);
+          else ctx.lineTo(v.x, v.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = s.color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+    drawShardList(this.bagShards);
+    drawShardList(this.shards);
+
+    // 4.2 半透明塑料袋（套袋模式覆盖在捏捏与袋内碎屑之上）
+    if (this.bagEnabled) {
+      this._drawPlasticBag(ctx, R, theme);
     }
 
     // 5. 解压弹跳文字
@@ -1078,6 +1169,78 @@ class SquishyEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, this.cx, this.cy + 1);
+    ctx.restore();
+  }
+
+  _drawPlasticBag(ctx, R, theme) {
+    ctx.save();
+    ctx.translate(this.cx, this.cy);
+    ctx.scale(1 + (this.scaleX - 1) * 0.45, 1 + (this.scaleY - 1) * 0.45);
+    ctx.translate(-this.cx, -this.cy);
+
+    const w = R * 2.42;
+    const h = R * 2.66;
+    const x = this.cx - w / 2;
+    const y = this.cy - h / 2 - R * 0.04;
+    const r = 22;
+
+    // 袋身圆角矩形路径
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+
+    // 半透明磨砂膜底色
+    const bagGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+    bagGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+    bagGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.06)');
+    bagGrad.addColorStop(1, 'rgba(255, 255, 255, 0.22)');
+    ctx.fillStyle = bagGrad;
+    ctx.fill();
+
+    // 袋子边缘反光描边
+    ctx.strokeStyle = theme.darkMode ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // 顶部热封压边线
+    const sealY = y + 18;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, sealY);
+    ctx.lineTo(x + w - 8, sealY);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // 塑料袋斜向褶皱反光高光
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.12, y);
+    ctx.lineTo(x + w * 0.26, y);
+    ctx.lineTo(x + w * 0.04, y + h * 0.65);
+    ctx.lineTo(x - w * 0.06, y + h * 0.65);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.78, y + h * 0.2);
+    ctx.lineTo(x + w * 0.88, y + h * 0.2);
+    ctx.lineTo(x + w * 0.64, y + h);
+    ctx.lineTo(x + w * 0.54, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
     ctx.restore();
   }
 

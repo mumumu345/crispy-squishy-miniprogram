@@ -26,6 +26,7 @@ Page({
     comboCount: 0,
     soundEnabled: true,
     vibrateEnabled: true,
+    bagEnabled: false,
     showHint: true,
 
     pickerVisible: false,
@@ -307,6 +308,15 @@ Page({
       this.audio.setVibrateEnabled(next);
       if (next) this.audio.vibrate('light');
     }
+  },
+
+  toggleBag() {
+    const next = !this.data.bagEnabled;
+    this.setData({ bagEnabled: next });
+    if (this.engine) {
+      this.engine.setBagEnabled(next);
+    }
+    if (this.audio) this.audio.vibrate('light');
   },
 
   // 款式抽屉

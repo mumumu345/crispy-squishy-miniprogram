@@ -26,6 +26,13 @@
       </view>
 
       <view class="toggle-group">
+        <view
+          class="icon-btn {{bagEnabled ? 'active' : ''}}"
+          style="{{bagEnabled ? 'background:' + currentSquishy.theme.accent + '; color:#fff;' : ''}}"
+          bindtap="toggleBag"
+        >
+          <text class="icon-text">🛍️{{bagEnabled ? '已套袋' : '套袋'}}</text>
+        </view>
         <view class="icon-btn {{soundEnabled ? 'active' : 'muted'}}" bindtap="toggleSound">
           <text class="icon-text">{{soundEnabled ? '🔊' : '🔇'}}</text>
         </view>

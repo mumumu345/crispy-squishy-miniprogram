@@ -280,7 +280,10 @@
           <span>已捏完</span>
           <span class="stat-val" id="totalCompleted">0</span>
         </div>
-        <div class="icon-btn" id="soundBtn">🔊 音效</div>
+        <div style="display:flex;gap:6px;">
+          <div class="icon-btn" id="bagBtn">🛍️ 套袋</div>
+          <div class="icon-btn" id="soundBtn">🔊 音效</div>
+        </div>
       </div>
 
       <div class="progress-meta">
@@ -698,6 +701,14 @@
       playSound('recoat', 0.8);
       hintBubble.style.display = 'none';
       engine.recoat(true);
+    };
+    let bagEnabled = false;
+    document.getElementById('bagBtn').onclick = (e) => {
+      bagEnabled = !bagEnabled;
+      engine.setBagEnabled(bagEnabled);
+      e.target.textContent = bagEnabled ? '🛍️ 已套袋' : '🛍️ 套袋';
+      e.target.style.background = bagEnabled ? currentSquishy.theme.accent : '';
+      e.target.style.color = bagEnabled ? '#fff' : '';
     };
     document.getElementById('soundBtn').onclick = (e) => {
       soundEnabled = !soundEnabled;
