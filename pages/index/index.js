@@ -68,7 +68,18 @@ Page({
     this._initCanvas();
   },
 
+  onShow() {
+    if (this.data.bagEnabled) {
+      this._startAccelerometer();
+    }
+  },
+
+  onHide() {
+    this._stopAccelerometer();
+  },
+
   onUnload() {
+    this._stopAccelerometer();
     if (this.engine) {
       this.engine.stop();
       this.engine = null;
@@ -77,6 +88,36 @@ Page({
       this.audio.destroy();
       this.audio = null;
     }
+  },
+
+  _startAccelerometer() {
+    if (this._accelActive || !wx.startAccelerometer) return;
+    this._accelActive = true;
+    this._accelHandler = (res) => {
+      if (this.engine && this.data.bagEnabled) {
+        this.engine.applyAccelerometer(res.x, res.y, res.z);
+      }
+    };
+    try {
+      wx.onAccelerometerChange(this._accelHandler);
+      wx.startAccelerometer({ interval: 'game' });
+    } catch (e) {
+      this._accelActive = false;
+    }
+  },
+
+  _stopAccelerometer() {
+    if (!this._accelActive) return;
+    this._accelActive = false;
+    try {
+      if (wx.offAccelerometerChange && this._accelHandler) {
+        wx.offAccelerometerChange(this._accelHandler);
+      }
+      if (wx.stopAccelerometer) {
+        wx.stopAccelerometer();
+      }
+    } catch (e) {}
+    this._accelHandler = null;
   },
 
   _initStatusBar() {
@@ -323,6 +364,11 @@ Page({
       this.engine.setBagEnabled(next);
       this.setData({ bagItemCount: this.engine.bagItems.length });
     }
+    if (next) {
+      this._startAccelerometer();
+    } else {
+      this._stopAccelerometer();
+    }
     if (this.audio) this.audio.vibrate('light');
   },
 
@@ -476,14 +522,14 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: `超解压！一起来捏「${this.data.currentSquishy.name}」咔嚓咔嚓~`,
+      title: `治愈系脆皮捏捏便签｜把烦恼贴在「${this.data.currentSquishy.name}」上一起捏碎~`,
       path: '/pages/index/index'
     };
   },
 
   onShareTimeline() {
     return {
-      title: '脆皮捏捏模拟器：写下烦恼，随时咔嚓捏碎！'
+      title: '脆皮捏捏便签：写下每日烦恼与心情，随时舒缓归档！'
     };
   }
 });

@@ -44,6 +44,19 @@ class SquishyEngine {
     this.lastComboTime = 0;
     this.shakePower = 0;
 
+    // 套袋模式：重力感应 + 袋身晃动/鼓包/动态褶皱状态
+    this.bagGravity = { x: 0, y: 1 };
+    this.lastAccel = null;
+    this.lastShakeSoundTime = 0;
+    this.bagSwayX = 0;
+    this.bagSwayY = 0;
+    this.bagSwayVx = 0;
+    this.bagSwayVy = 0;
+    this.bagTilt = 0;
+    this.bagCrinkle = 0.25;
+    this.bagWaveAmp = 5;
+    this.bagBulge = { left: 0, right: 0, bottom: 0 };
+
     // 支持多指触控的指针表（key 为 touch.identifier / pointerId）
     this.pointers = new Map();
 
@@ -192,6 +205,71 @@ class SquishyEngine {
     }
     if (this.bagSand.length > 260) {
       this.bagSand.splice(0, this.bagSand.length - 260);
+    }
+  }
+
+  // 接收手机重力传感器数据（微信 wx.onAccelerometerChange：x 右正，y 上正）
+  applyAccelerometer(ax, ay, az = 0) {
+    if (!this.bagEnabled) return;
+    // 映射到画布坐标系：右为 +x，下为 +y
+    const gx = Math.max(-1.6, Math.min(1.6, ax * 1.35));
+    const gy = Math.max(-1.4, Math.min(1.6, -ay * 1.35));
+
+    // 检测摇晃加速度突变
+    if (this.lastAccel) {
+      const dx = ax - this.lastAccel.x;
+      const dy = ay - this.lastAccel.y;
+      const dz = az - this.lastAccel.z;
+      const delta = Math.hypot(dx, dy, dz);
+      if (delta > 0.42) {
+        const power = Math.min(2.2, (delta - 0.3) * 1.35);
+        this._applyBagShakeImpulse(dx * 220, -dy * 220, power);
+      }
+    }
+    this.lastAccel = { x: ax, y: ay, z: az };
+
+    // 平滑更新重力方向（兜底默认向下，防止平放手机时失重）
+    const mag = Math.hypot(gx, gy);
+    const targetGx = mag < 0.15 ? 0 : gx;
+    const targetGy = mag < 0.15 ? 0.95 : gy;
+    this.bagGravity.x += (targetGx - this.bagGravity.x) * 0.22;
+    this.bagGravity.y += (targetGy - this.bagGravity.y) * 0.22;
+  }
+
+  // 手动触发一次袋子摇晃（供预览页测试按钮或强晃动调用）
+  triggerBagShake(strength = 1.2) {
+    if (!this.bagEnabled) return;
+    const angle = (Math.random() - 0.5) * Math.PI * 1.2;
+    const ix = Math.cos(angle) * 280 * strength;
+    const iy = (-180 + (Math.random() - 0.5) * 180) * strength;
+    this._applyBagShakeImpulse(ix, iy, strength);
+  }
+
+  _applyBagShakeImpulse(ix, iy, power = 1) {
+    this.bagSwayVx += ix * 0.26;
+    this.bagSwayVy += iy * 0.18;
+    this.bagCrinkle = Math.min(1, this.bagCrinkle + 0.45 * power);
+    this.bagWaveAmp = Math.min(16, this.bagWaveAmp + 5.5 * power);
+
+    const kick = (list, mult) => {
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        s.vx += (ix + (Math.random() - 0.5) * 140) * mult;
+        s.vy += (iy + (Math.random() - 0.5) * 140) * mult;
+        if (s.sx !== undefined) {
+          s.sx = 1.14;
+          s.sy = 0.88;
+        }
+      }
+    };
+    kick(this.bagItems, 0.95);
+    kick(this.bagShards, 1.15);
+    kick(this.bagSand, 1.35);
+
+    const now = Date.now();
+    if (now - this.lastShakeSoundTime > 260) {
+      this.lastShakeSoundTime = now;
+      this.onSquish();
     }
   }
 
@@ -761,6 +839,10 @@ class SquishyEngine {
       }
     }
     if (this.bagEnabled) {
+      this.bagCrinkle = Math.min(1, this.bagCrinkle + 0.25);
+      this.bagWaveAmp = Math.min(14, this.bagWaveAmp + 2.4);
+      this.bagSwayVx += (px - this.cx) * 0.35;
+      this.bagSwayVy += (py - this.cy) * 0.25;
       const bagInf = this.baseRadius * 0.85;
       const pushList = (list, mult) => {
         for (let i = 0; i < list.length; i++) {
@@ -793,6 +875,10 @@ class SquishyEngine {
       }
     }
     if (this.bagEnabled) {
+      this.bagCrinkle = Math.min(1, this.bagCrinkle + Math.min(0.22, Math.hypot(mvx, mvy) * 0.012));
+      this.bagWaveAmp = Math.min(15, this.bagWaveAmp + Math.hypot(mvx, mvy) * 0.08);
+      this.bagSwayVx += mvx * 1.4;
+      this.bagSwayVy += mvy * 0.9;
       const bagInf = this.baseRadius * 0.9;
       const dragList = (list, mult) => {
         for (let i = 0; i < list.length; i++) {
@@ -919,17 +1005,39 @@ class SquishyEngine {
       }
     }
 
-    // 5.2 套袋模式：袋内多捏捏 + 沙砾 + 碎屑 + 果冻液体气泡物理
+    // 5.2 套袋模式：重力感应 + 袋身晃动/鼓包/褶皱 + 袋内多捏捏/沙砾/碎屑/液体物理
     if (this.bagEnabled) {
       const halfW = this.baseRadius * 1.02;
       const topLim = this.cy - this.baseRadius * 0.65;
       const botLim = this.cy + this.baseRadius * 1.15;
       const damp = Math.pow(0.06, dt);
+      const gx = this.bagGravity.x;
+      const gy = this.bagGravity.y;
 
-      // 袋内多捏捏互相挤压碰撞 + 袋壁回弹
+      // 袋身整体弹性晃动与倾角
+      const swayDamp = Math.pow(0.025, step);
+      const targetSwayX = gx * 12;
+      const targetSwayY = (gy - 1) * 8;
+      this.bagSwayVx = (this.bagSwayVx + (targetSwayX - this.bagSwayX) * 140 * step) * swayDamp;
+      this.bagSwayVy = (this.bagSwayVy + (targetSwayY - this.bagSwayY) * 140 * step) * swayDamp;
+      this.bagSwayX = Math.max(-22, Math.min(22, this.bagSwayX + this.bagSwayVx * step));
+      this.bagSwayY = Math.max(-16, Math.min(16, this.bagSwayY + this.bagSwayVy * step));
+      const targetTilt = Math.max(-0.14, Math.min(0.14, this.bagSwayX * 0.0055 + gx * 0.06));
+      this.bagTilt += (targetTilt - this.bagTilt) * Math.min(1, dt * 10);
+
+      // 鼓包、褶皱与液面波浪自然回弹衰减
+      const decay = Math.pow(0.08, dt);
+      this.bagBulge.left *= decay;
+      this.bagBulge.right *= decay;
+      this.bagBulge.bottom *= decay;
+      this.bagCrinkle = Math.max(0.22, this.bagCrinkle - dt * 0.55);
+      this.bagWaveAmp = Math.max(4.5, this.bagWaveAmp - dt * 5.2);
+
+      // 袋内多捏捏受重力感应 + 互相挤压碰撞 + 顶撞袋壁产生鼓包与褶皱
       for (let i = 0; i < this.bagItems.length; i++) {
         const a = this.bagItems[i];
-        a.vy += 120 * dt;
+        a.vx += gx * 260 * dt;
+        a.vy += gy * 240 * dt;
         a.vx *= damp;
         a.vy *= damp;
         a.x += a.vx * dt;
@@ -938,10 +1046,39 @@ class SquishyEngine {
         a.sy += (1 - a.sy) * Math.min(1, dt * 10);
         if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt * 5);
 
-        if (a.x - a.r < this.cx - halfW) { a.x = this.cx - halfW + a.r; a.vx = Math.abs(a.vx) * 0.4; }
-        if (a.x + a.r > this.cx + halfW) { a.x = this.cx + halfW - a.r; a.vx = -Math.abs(a.vx) * 0.4; }
-        if (a.y - a.r < topLim) { a.y = topLim + a.r; a.vy = Math.abs(a.vy) * 0.4; }
-        if (a.y + a.r > botLim) { a.y = botLim - a.r; a.vy = -Math.abs(a.vy) * 0.35; }
+        if (a.x - a.r < this.cx - halfW) {
+          const hit = Math.abs(a.vx);
+          a.x = this.cx - halfW + a.r;
+          a.vx = hit * 0.45;
+          if (hit > 25) {
+            this.bagBulge.left = Math.min(16, this.bagBulge.left + hit * 0.045);
+            this.bagCrinkle = Math.min(1, this.bagCrinkle + hit * 0.0018);
+            a.sx = 0.88; a.sy = 1.12;
+          }
+        }
+        if (a.x + a.r > this.cx + halfW) {
+          const hit = Math.abs(a.vx);
+          a.x = this.cx + halfW - a.r;
+          a.vx = -hit * 0.45;
+          if (hit > 25) {
+            this.bagBulge.right = Math.min(16, this.bagBulge.right + hit * 0.045);
+            this.bagCrinkle = Math.min(1, this.bagCrinkle + hit * 0.0018);
+            a.sx = 0.88; a.sy = 1.12;
+          }
+        }
+        if (a.y - a.r < topLim) {
+          a.y = topLim + a.r;
+          a.vy = Math.abs(a.vy) * 0.4;
+        }
+        if (a.y + a.r > botLim) {
+          const hit = Math.abs(a.vy);
+          a.y = botLim - a.r;
+          a.vy = -hit * 0.35;
+          if (hit > 30) {
+            this.bagBulge.bottom = Math.min(14, this.bagBulge.bottom + hit * 0.035);
+            a.sx = 1.12; a.sy = 0.88;
+          }
+        }
       }
       for (let i = 0; i < this.bagItems.length; i++) {
         for (let j = i + 1; j < this.bagItems.length; j++) {
@@ -959,15 +1096,23 @@ class SquishyEngine {
             a.y -= ny * overlap;
             b.x += nx * overlap;
             b.y += ny * overlap;
+            // 互相挤压的软体形变反馈
+            if (overlap > 1.2) {
+              a.sx = Math.min(1.16, a.sx + 0.03);
+              a.sy = Math.max(0.86, a.sy - 0.03);
+              b.sx = Math.min(1.16, b.sx + 0.03);
+              b.sy = Math.max(0.86, b.sy - 0.03);
+            }
           }
         }
       }
 
-      // 袋内碎屑 & 彩色沙砾
+      // 袋内碎屑 & 彩色沙砾（同样响应重力倾斜与摇晃）
       const updateParticles = (list, grav) => {
         for (let i = 0; i < list.length; i++) {
           const s = list[i];
-          s.vy += grav * dt;
+          s.vx += gx * grav * 1.45 * dt;
+          s.vy += gy * grav * 1.35 * dt;
           s.vx *= damp;
           s.vy *= damp;
           s.x += s.vx * dt;
@@ -979,14 +1124,14 @@ class SquishyEngine {
           else if (s.y > botLim) { s.y = botLim; s.vy = -Math.abs(s.vy) * 0.35; }
         }
       };
-      updateParticles(this.bagShards, 55);
-      updateParticles(this.bagSand, 95);
+      updateParticles(this.bagShards, 95);
+      updateParticles(this.bagSand, 155);
 
-      // 果冻液体气泡漂浮
+      // 果冻液体气泡随重力方向漂浮
       if (this.bagLiquid && this.bagLiquid.bubbles) {
         this.bagLiquid.bubbles.forEach((b) => {
-          b.x += (b.vx + Math.sin(this.elapsed * 2 + b.r) * 6) * dt;
-          b.y += b.vy * dt;
+          b.x += (b.vx - gx * 16 + Math.sin(this.elapsed * 2 + b.r) * 6) * dt;
+          b.y += (b.vy - (gy - 1) * 14) * dt;
           if (b.y < topLim + 20) {
             b.y = botLim - 10;
             b.x = this.cx + (Math.random() - 0.5) * halfW * 1.6;
@@ -1411,28 +1556,33 @@ class SquishyEngine {
     const cx = this.cx;
     const cy = this.cy;
     const topY = cy - R * 0.82;
-    const botY = cy + R * 1.22;
+    const botY = cy + R * 1.22 + this.bagBulge.bottom * 0.55;
     const neckW = R * 0.56;
     const botW = R * 1.24;
+    const bulgeL = this.bagBulge.left;
+    const bulgeR = this.bagBulge.right;
 
     ctx.beginPath();
     ctx.moveTo(cx - neckW, topY);
-    ctx.quadraticCurveTo(cx - botW * 0.96, cy - R * 0.2, cx - botW, botY - 26);
-    ctx.quadraticCurveTo(cx - botW, botY, cx - botW + 28, botY);
+    ctx.quadraticCurveTo(cx - botW * 0.96 - bulgeL, cy - R * 0.12, cx - botW - bulgeL * 0.45, botY - 26);
+    ctx.quadraticCurveTo(cx - botW - bulgeL * 0.3, botY, cx - botW + 28, botY);
     ctx.lineTo(cx + botW - 28, botY);
-    ctx.quadraticCurveTo(cx + botW, botY, cx + botW, botY - 26);
-    ctx.quadraticCurveTo(cx + botW * 0.96, cy - R * 0.2, cx + neckW, topY);
+    ctx.quadraticCurveTo(cx + botW + bulgeR * 0.3, botY, cx + botW + bulgeR * 0.45, botY - 26);
+    ctx.quadraticCurveTo(cx + botW * 0.96 + bulgeR, cy - R * 0.12, cx + neckW, topY);
     ctx.closePath();
   }
 
   _renderBagMode(ctx, R, theme) {
     const cx = this.cx;
     const cy = this.cy;
+    const neckY = cy - R * 0.82;
 
     ctx.save();
-    ctx.translate(cx, cy);
+    // 袋子以顶部束口结为支点轻微摆动 + 整体弹性缩放
+    ctx.translate(cx + this.bagSwayX * 0.35, neckY + this.bagSwayY * 0.3);
+    ctx.rotate(this.bagTilt);
     ctx.scale(1 + (this.scaleX - 1) * 0.5, 1 + (this.scaleY - 1) * 0.5);
-    ctx.translate(-cx, -cy);
+    ctx.translate(-cx, -neckY);
 
     // 1. 袋子背层磨砂半透明底
     this._tracePouchPath(ctx, R);
@@ -1444,21 +1594,22 @@ class SquishyEngine {
     this._tracePouchPath(ctx, R);
     ctx.clip();
 
-    // 2.1 果冻液体（半透明果冻感 + 顶部波浪液面 + 气泡）
+    // 2.1 果冻液体（随重力倾斜 + 晃动波浪液面 + 气泡）
     if (this.bagLiquid) {
-      const botY = cy + R * 1.22;
+      const botY = cy + R * 1.26;
       const topY = cy - R * 0.82;
       const liqY = botY - (botY - topY) * this.bagLiquid.level;
+      const tiltSlope = this.bagGravity.x * R * 0.32;
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(cx - R * 1.4, botY + 10);
-      ctx.lineTo(cx - R * 1.4, liqY);
-      for (let x = -1.4; x <= 1.45; x += 0.2) {
+      ctx.moveTo(cx - R * 1.5, botY + 14);
+      ctx.lineTo(cx - R * 1.5, liqY - tiltSlope);
+      for (let x = -1.4; x <= 1.45; x += 0.18) {
         const wx = cx + x * R;
-        const wy = liqY + Math.sin(this.elapsed * 2.6 + x * 4) * 5;
+        const wy = liqY + x * tiltSlope * 0.72 + Math.sin(this.elapsed * 3.4 + x * 4.2) * this.bagWaveAmp;
         ctx.lineTo(wx, wy);
       }
-      ctx.lineTo(cx + R * 1.4, botY + 10);
+      ctx.lineTo(cx + R * 1.5, botY + 14);
       ctx.closePath();
       ctx.fillStyle = this.bagLiquid.color;
       ctx.globalAlpha = 0.42;
@@ -1574,7 +1725,7 @@ class SquishyEngine {
 
     ctx.restore(); // 结束袋内裁剪
 
-    // 3. 袋子表层磨砂塑料膜 + 褶皱高光 + 束口顶边
+    // 3. 袋子表层磨砂塑料膜 + 束口顶边
     this._tracePouchPath(ctx, R);
     const frontGrad = ctx.createLinearGradient(cx - R * 1.2, cy - R, cx + R * 1.2, cy + R * 1.2);
     frontGrad.addColorStop(0, 'rgba(255,255,255,0.34)');
@@ -1588,7 +1739,6 @@ class SquishyEngine {
     ctx.stroke();
 
     // 顶部束口褶皱荷叶边
-    const neckY = cy - R * 0.82;
     ctx.beginPath();
     ctx.moveTo(cx - R * 0.52, neckY);
     ctx.lineTo(cx - R * 0.72, neckY - R * 0.28);

@@ -305,6 +305,7 @@
     <div class="stage-wrap">
       <canvas id="squishyCanvas"></canvas>
       <div id="bagMixBtn" style="position:absolute;top:10px;left:16px;padding:5px 12px;border-radius:999px;color:#fff;font-size:12px;font-weight:700;display:none;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.16);z-index:15;">🧪 袋内加料 (3/9)</div>
+      <div id="bagShakeBtn" style="position:absolute;top:44px;left:16px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,0.88);color:#333;font-size:12px;font-weight:700;display:none;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.12);z-index:15;">📱 摇一摇测试</div>
       <div class="combo-badge" id="comboBadge"></div>
       <div class="hint-bubble" id="hintBubble">👆 用鼠标点击或按住拖动，把脆壳捏碎吧</div>
     </div>
@@ -497,6 +498,7 @@
     const worrySheet = document.getElementById('worrySheet');
     const bagSheet = document.getElementById('bagSheet');
     const bagMixBtn = document.getElementById('bagMixBtn');
+    const bagShakeBtn = document.getElementById('bagShakeBtn');
 
     document.getElementById('pickerBtn').textContent = `🧁 款式(${squishyList.length})`;
     document.getElementById('pickerSub').textContent = `共 ${squishyList.length} 种风味与质感，随时切换`;
@@ -822,10 +824,19 @@
       e.target.style.background = bagEnabled ? currentSquishy.theme.accent : '';
       e.target.style.color = bagEnabled ? '#fff' : '';
       bagMixBtn.style.display = bagEnabled ? 'block' : 'none';
+      bagShakeBtn.style.display = bagEnabled ? 'block' : 'none';
       renderBagUI();
       if (bagEnabled) openDrawer(bagSheet);
     };
     bagMixBtn.onclick = () => { renderBagUI(); openDrawer(bagSheet); };
+    bagShakeBtn.onclick = () => { engine.triggerBagShake(1.35); };
+    window.addEventListener('devicemotion', (e) => {
+      if (!bagEnabled || !e.accelerationIncludingGravity) return;
+      const g = e.accelerationIncludingGravity;
+      if (typeof g.x === 'number' && typeof g.y === 'number') {
+        engine.applyAccelerometer(g.x / 9.8, g.y / 9.8, (g.z || 0) / 9.8);
+      }
+    });
     document.getElementById('clearLiquidBtn').onclick = () => engine.pourBagLiquid(null);
     document.getElementById('clearSandBtn').onclick = () => engine.pourBagSand(null);
     document.getElementById('clearBagItemsBtn').onclick = () => { engine.clearBagSquishies(); renderBagUI(); };
